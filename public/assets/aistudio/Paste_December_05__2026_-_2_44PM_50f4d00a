@@ -1,0 +1,1219 @@
+# MARGIN — MASTER PRODUCT, DESIGN & PROTOTYPE BUILD SPECIFICATION
+
+You are acting as a senior product designer, creative director, UX architect and expert frontend engineer. Build a premium, highly polished, responsive and interactive student study-planning platform named **MARGIN**.
+
+This is not a generic student dashboard, not a basic CRUD application and not an AI-generated template. It must look and feel like a professionally art-directed product designed by a premium digital product studio.
+
+Follow this specification carefully. Treat the product scope, design system, colours, typography and interaction requirements as fixed decisions. Do not replace them with your own generic design choices.
+
+---
+
+# PART 1 — PRODUCT IDENTITY AND PURPOSE
+
+## 1.1 Product name
+
+MARGIN
+
+## 1.2 Product concept
+
+MARGIN is a study planner and learning productivity platform designed to help students organise their academic lives, plan their study schedules, track their learning activities, prepare for examinations, collaborate with friends and discover useful educational resources.
+
+The product should bring together the student's academic planning and study workflow in one elegant, cohesive environment.
+
+It should feel like a calm, intelligent and thoughtfully designed personal academic workspace.
+
+## 1.3 Target users
+
+- College and university students.
+- Undergraduate students.
+- Students preparing for examinations.
+- Students managing multiple subjects, assignments and deadlines.
+- Students who want to develop consistent study habits.
+
+## 1.4 Core product principles
+
+1. Clarity over complexity.
+2. Useful functionality over decorative features.
+3. Thoughtful visual hierarchy.
+4. Calm, distraction-free experience.
+5. Personal control over academic information.
+6. Consistent and reliable interactions.
+7. Beautiful design without sacrificing usability.
+8. Honest progress tracking — never confuse time spent studying with actual learning.
+
+Do not introduce a teacher dashboard, institution management system, institutional verification or teacher-only functionality. This is a student-first product.
+
+---
+
+# PART 2 — THE TEN CORE FEATURES
+
+Build all ten features as part of one cohesive product.
+
+## FEATURE 1: DASHBOARD
+
+The dashboard is the student's personal academic command centre.
+
+It should provide a useful overview without overwhelming the user.
+
+Include:
+
+- A personalised greeting with the student's name.
+- Current date and day.
+- A short, subtle motivational or contextual line.
+- Today's scheduled study sessions.
+- Today's planned study goal.
+- Actual study time completed today.
+- Remaining study goal.
+- Pending tasks.
+- Overdue tasks.
+- Upcoming examinations.
+- Subject-wise progress.
+- Recent study activity.
+- Quick actions to add a task, start a study session, add a subject or schedule a study session.
+
+### Dashboard layout
+
+Use a thoughtfully composed editorial layout rather than a repetitive grid of identical cards.
+
+Suggested composition:
+
+- Main content area with greeting and today's overview.
+- A prominent but refined study-time progress element.
+- Today's schedule presented as a clean timeline.
+- A compact upcoming-exams section.
+- Subject progress presented using subtle visual indicators.
+- A clear task overview.
+- A recent activity section.
+
+The most important information should be immediately visible.
+
+Use restrained accent colours to distinguish subjects and progress states.
+
+Every quick action must work.
+
+## FEATURE 2: SUBJECTS
+
+Create a dedicated Subjects section.
+
+Students should be able to:
+
+- Add a subject.
+- Edit a subject.
+- Delete a subject with confirmation.
+- Assign a subject colour.
+- Add chapters and topics.
+- Edit and delete chapters.
+- Mark chapters as completed or incomplete.
+- See subject completion percentage.
+- View related tasks.
+- View study time spent on that subject.
+- View relevant saved resources.
+- Open a dedicated subject detail page.
+
+Each subject should have:
+
+- Subject name.
+- Optional short description.
+- Subject colour.
+- Total chapters.
+- Completed chapters.
+- Completion percentage.
+- Total study time.
+- Related upcoming tasks.
+
+Create realistic example subjects such as Mathematics, Physics, Computer Science and Engineering Mechanics.
+
+Do not use emoji as subject icons.
+
+## FEATURE 3: TASKS
+
+Create a complete task management system for academic work.
+
+Students must be able to:
+
+- Create tasks.
+- Edit tasks.
+- Delete tasks.
+- Mark tasks as completed.
+- Undo completion.
+- Set a deadline.
+- Set priority.
+- Associate a task with a subject.
+- Optionally associate it with a chapter.
+- Add a description.
+- Filter tasks.
+- Search tasks.
+- Sort tasks.
+
+Task priorities:
+
+- Low.
+- Medium.
+- High.
+
+Task statuses:
+
+- Not started.
+- In progress.
+- Completed.
+
+Task filters:
+
+- All.
+- Today.
+- Upcoming.
+- Overdue.
+- Completed.
+
+Use subtle visual indicators for urgency and priority. Avoid aggressive red-heavy design.
+
+Completed tasks should have a refined completion interaction, not an exaggerated animation.
+
+## FEATURE 4: TIMETABLE
+
+Build a functional study timetable.
+
+Include:
+
+- Daily view.
+- Weekly view.
+- Time-based schedule.
+- Subject assignment.
+- Chapter or topic assignment.
+- Session duration.
+- Editable sessions.
+- Move or reschedule sessions.
+- Delete sessions.
+- Add new sessions.
+- Unavailable time blocks.
+- Conflict detection.
+- Clear indication of the current time.
+- Planned versus completed study sessions.
+
+The weekly view should be clean, legible and carefully spaced.
+
+Avoid overcrowded calendar cells.
+
+Use subject colours consistently.
+
+If two sessions overlap, display a useful conflict warning.
+
+Allow users to move between days and weeks.
+
+## FEATURE 5: STUDY TIMER
+
+This is one of the most important features.
+
+It must be inspired by the simplicity and usefulness of dedicated study-timer applications, but its visual treatment must remain consistent with MARGIN's design identity.
+
+### Timer modes
+
+- Stopwatch / count-up.
+- Countdown.
+- Pomodoro.
+- Custom study and break intervals.
+
+### Timer functionality
+
+- Start.
+- Pause.
+- Resume.
+- Stop.
+- Reset.
+- Select a subject.
+- Optionally select a chapter.
+- Optionally associate the session with a task.
+- Set a daily study goal.
+- Display elapsed time.
+- Display remaining time in countdown mode.
+- Display session progress.
+- Show a completed-session state.
+
+### Session history
+
+Record:
+
+- Session start timestamp.
+- Session end timestamp.
+- Actual duration.
+- Subject.
+- Chapter, if selected.
+- Timer mode.
+- Completion status.
+
+Allow users to:
+
+- View previous sessions.
+- Edit an incorrectly recorded session.
+- Delete an erroneous session.
+- View daily, weekly and monthly statistics.
+
+### Timer statistics
+
+- Total study time.
+- Daily study time.
+- Weekly study time.
+- Monthly study time.
+- Subject-wise study time.
+- Average daily study time.
+- Longest session.
+- Number of completed sessions.
+- Daily goal completion.
+
+### Critical technical requirement
+
+Do not use a JavaScript interval counter as the source of truth for elapsed time.
+
+Calculate elapsed time using timestamps. The timer must remain accurate when:
+
+- The browser tab is inactive.
+- The user changes tabs.
+- The browser refreshes.
+- The application is reopened.
+
+Persist an active session and recover it on reload.
+
+Prevent duplicate session records.
+
+Only save a completed session once.
+
+Make sure pause and resume calculations are correct.
+
+The interface should clearly distinguish between an active, paused and completed session.
+
+### Timer visual design
+
+Make this screen especially beautiful.
+
+Use DM Mono for numerical timer values.
+
+Use a prominent, elegant timer display with excellent spacing and restrained controls.
+
+Avoid unnecessary decorative elements.
+
+The timer should feel focused, quiet and immersive.
+
+## FEATURE 6: PROGRESS
+
+Create a meaningful academic progress section.
+
+Include:
+
+- Overall subject progress.
+- Chapter completion.
+- Completed versus remaining chapters.
+- Task completion statistics.
+- Study-time statistics.
+- Daily and weekly study trends.
+- Study consistency.
+- Planned versus actual study time.
+- Recent academic activity.
+
+Use elegant, readable charts.
+
+Do not create arbitrary productivity scores.
+
+Do not suggest that more study hours automatically mean better learning.
+
+Make the difference between time-based activity and syllabus completion clear.
+
+Charts should have:
+
+- Clear labels.
+- Readable values.
+- Sensible scales.
+- Useful empty states.
+- Responsive sizing.
+
+Avoid excessive chart decoration.
+
+## FEATURE 7: EXAMS
+
+Create an examination management section.
+
+Students should be able to:
+
+- Add an examination.
+- Edit examination details.
+- Delete an examination.
+- Set examination date.
+- Add subject.
+- Add examination name.
+- Add optional description.
+- Track preparation progress.
+
+Display:
+
+- Upcoming examinations.
+- Examination countdown.
+- Subject association.
+- Preparation progress.
+- Days remaining.
+- Past examinations.
+
+Show upcoming exams on the dashboard.
+
+Use appropriate urgency indicators without making the interface stressful.
+
+## FEATURE 8: STUDY GROUPS
+
+Create a private, student-controlled study collaboration feature.
+
+Students should be able to:
+
+- Create a study group.
+- Add group name.
+- Add description.
+- Generate an invitation code or link.
+- Join a group using an invitation code.
+- Leave a group.
+- Manage group members.
+- Remove members if they are the group administrator.
+- View member study status when voluntarily shared.
+- View group study activity.
+- Set shared daily or weekly study goals.
+- View group study statistics.
+
+### Study group information
+
+Display:
+
+- Group name.
+- Members.
+- Current study status.
+- Voluntarily shared study duration.
+- Group study goal.
+- Group progress.
+- Recent group activity.
+
+### Privacy
+
+Personal study records must remain private by default.
+
+Users must explicitly choose what to share.
+
+Do not expose private tasks, personal notes or full study histories to other group members.
+
+Do not create a public leaderboard by default.
+
+### Prototype implementation
+
+Use realistic sample members and sample group activity.
+
+Create working frontend interactions for group creation, joining, leaving and member display.
+
+Do not falsely claim real-time multiplayer functionality if it is not connected to a real backend.
+
+Design the architecture so Supabase Realtime can support live study status and group updates later.
+
+Do not build a full chat application in this prototype.
+
+## FEATURE 9: RESOURCE DISCOVERY
+
+This is a major feature and an important differentiator of MARGIN.
+
+Build an elegant educational resource discovery experience.
+
+Students should be able to search for:
+
+- A subject.
+- A chapter.
+- A topic.
+- A concept.
+- A specific learning requirement.
+
+Example searches:
+
+- Engineering Mathematics: Laplace Transform.
+- Physics: Electromagnetic Induction.
+- Computer Science: Data Structures.
+- Calculus: Partial Differentiation.
+
+### Resource categories
+
+Display resources in clearly identifiable categories:
+
+1. YouTube video lectures.
+2. YouTube playlists.
+3. Educational platforms and courses.
+4. PDF notes and study material.
+5. Reference books and documentation.
+6. Practice questions.
+7. Question banks.
+8. Previous examination papers.
+9. Interactive simulations.
+10. Quick revision material.
+
+### Search experience
+
+Include:
+
+- Prominent search field.
+- Search suggestions.
+- Recent searches.
+- Subject-based suggestions.
+- Topic-based suggestions.
+- Search results.
+- Resource category filters.
+- Language filters.
+- Difficulty filters.
+- Duration filters where applicable.
+- Save resource action.
+- Open original source action.
+- Mark as completed action.
+
+### Resource cards
+
+Each resource card should show:
+
+- Resource title.
+- Resource category.
+- Source or provider.
+- Short description.
+- Language, if known.
+- Difficulty, if known.
+- Duration, if applicable.
+- Relevant subject or topic.
+- Save action.
+- Open resource action.
+
+Use attractive but restrained resource cards.
+
+Do not invent ratings, popularity scores, review counts or claims of relevance.
+
+### Personal resource library
+
+Allow users to:
+
+- Save resources.
+- Remove saved resources.
+- Organise saved resources by subject.
+- View recently opened resources.
+- Mark resources as completed.
+
+### Data integrity and copyright
+
+Use legitimate source links and permitted metadata.
+
+Do not scrape websites in violation of their terms.
+
+Do not redistribute copyrighted books, paid course content or PDFs.
+
+Always attribute the original source.
+
+If actual search APIs are not connected, use clearly labelled demonstration results. Never pretend that demonstration results are live search results.
+
+### Python requirement
+
+Resource Discovery must be designed around a real Python backend.
+
+The intended architecture is:
+
+React frontend → FastAPI backend written in Python → resource search and processing services.
+
+The Python service will eventually handle:
+
+- Search query processing.
+- Subject and topic classification.
+- Resource categorisation.
+- Duplicate detection.
+- Search-result normalisation.
+- Relevance ranking.
+- Filtering.
+- Provider/source attribution.
+
+For this prototype, use a clean frontend API service abstraction and realistic sample data as a fallback.
+
+Do not hardcode the sample resource list throughout multiple components.
+
+Create one central demo-data source and one replaceable resource API adapter.
+
+Do not claim the Python backend is live unless it is actually running and connected.
+
+## FEATURE 10: ACCOUNT AND SETTINGS
+
+Create a clean account and settings section.
+
+Include:
+
+- Profile details.
+- Profile editing.
+- Theme preferences.
+- Light mode.
+- Dark mode.
+- System theme.
+- Timer preferences.
+- Pomodoro duration settings.
+- Break duration settings.
+- Daily study goal.
+- Notification preferences.
+- Data and privacy settings.
+- Logout action.
+
+For the prototype, authentication can be represented with a demo user state.
+
+Do not pretend that real account authentication is operational unless it has been implemented.
+
+---
+
+# PART 3 — LOCKED CREATIVE DIRECTION
+
+## 3.1 Design concept
+
+**ATELIER EDITORIAL × MODERNIST INSTRUMENT**
+
+This is the definitive creative direction.
+
+The design should combine:
+
+- Premium warm minimalism.
+- Editorial typography.
+- Modernist interface composition.
+- Carefully considered proportions.
+- Restrained colour usage.
+- Precise spacing.
+- Refined details.
+- Purposeful animations.
+- Excellent readability.
+- A calm academic atmosphere.
+
+The product should feel like a thoughtfully crafted digital workspace.
+
+It must not resemble a generic AI-generated SaaS dashboard.
+
+## 3.2 Things to strictly avoid
+
+Do not use:
+
+- Purple-blue gradients.
+- Generic AI dashboard templates.
+- Glassmorphism.
+- Decorative blobs.
+- Excessive rounded cards.
+- Oversized meaningless headings.
+- Emoji icons.
+- Cartoon illustrations.
+- Random gradients.
+- Heavy drop shadows.
+- Excessive borders.
+- Repetitive identical card grids.
+- Unnecessary decorative charts.
+- Random colour combinations.
+- Inconsistent spacing.
+- Excessively dense layouts.
+- Excessively empty layouts.
+
+Do not redesign the product using a conventional startup dashboard template.
+
+## 3.3 Light theme colour palette
+
+Use these exact colours.
+
+| Colour | Hex | Purpose |
+|---|---|---|
+| Soft Ivory | #F5F3EE | Main background |
+| Warm Stone | #E7E4DC | Secondary surface |
+| Forest Ink | #303A35 | Primary text |
+| Sage | #8B9B83 | Primary accent |
+| Clay | #D5A18E | Secondary accent |
+| Oat | #D9CDAA | Supporting accent |
+| Lavender Grey | #B9B6C8 | Supporting accent |
+| White | #FFFFFF | Raised surfaces |
+
+### Colour usage rules
+
+- Soft Ivory must be the primary page background.
+- Forest Ink must provide strong readable contrast.
+- Sage should be the primary accent.
+- Clay and Oat should be used sparingly.
+- Lavender Grey is a supporting accent, not a dominant colour.
+- White should be used selectively for cards and elevated content.
+- Do not introduce additional random accent colours.
+
+## 3.4 Dark theme — Deep Evergreen
+
+Dark mode must be designed independently, not produced by simply inverting the light palette.
+
+Use these exact colours.
+
+| Colour | Hex | Purpose |
+|---|---|---|
+| Deep Evergreen | #151C18 | Main background |
+| Forest Surface | #1D2721 | Cards and panels |
+| Raised Forest | #26332A | Hover and selected states |
+| Soft Ivory | #EAECE5 | Primary text |
+| Muted Text | #AEB7AD | Secondary text |
+| Muted Sage | #91A58F | Primary accent |
+| Dusty Clay | #C58F7C | Secondary accent |
+| Lavender | #A8A6B9 | Supporting accent |
+| Oat | #D9CDAA | Supporting accent |
+
+Dark mode must preserve the same visual hierarchy, warmth and sophistication as light mode.
+
+Do not make the dark background black.
+
+Do not make dark mode brighter or more saturated than necessary.
+
+The Deep Evergreen background is a deliberate design decision.
+
+## 3.5 Typography
+
+Use the following font system:
+
+**DM Sans**
+- Main interface font.
+- Body text.
+- Navigation.
+- Buttons.
+- Form labels.
+- Supporting information.
+
+**Instrument Serif**
+- Selective editorial headings.
+- Occasional section titles.
+- A few carefully chosen display moments.
+
+Use it sparingly. Do not use it for every heading.
+
+**DM Mono**
+- Timer values.
+- Numerical statistics.
+- Dates.
+- Time labels.
+- Small technical metadata.
+
+Typography must have a deliberate hierarchy.
+
+Use sensible font weights and line heights.
+
+Avoid making every heading bold.
+
+Do not use oversized typography simply to fill space.
+
+Load the fonts consistently and use appropriate fallbacks.
+
+---
+
+# PART 4 — DESIGN SYSTEM AND COMPONENT QUALITY
+
+Build a consistent design system before implementing individual screens.
+
+## 4.1 Layout
+
+Desktop:
+
+- Refined fixed or sticky left sidebar.
+- Main content area.
+- Consistent content width.
+- Comfortable whitespace.
+- Clear alignment.
+- Consistent page margins.
+- Responsive behaviour.
+
+Mobile:
+
+- Dedicated mobile layout.
+- Bottom navigation.
+- Appropriate touch targets.
+- Collapsible or reorganised content.
+- No horizontal overflow.
+- No desktop layout squeezed into a narrow screen.
+
+## 4.2 Navigation
+
+Main navigation:
+
+1. Dashboard.
+2. Subjects.
+3. Tasks.
+4. Timetable.
+5. Study Timer.
+6. Progress.
+7. Exams.
+8. Study Groups.
+9. Resource Discovery.
+
+Account and Settings should be accessible from the profile area.
+
+Use consistent, elegant line icons.
+
+Use a single icon library consistently, such as Lucide.
+
+Do not use emoji as icons.
+
+Active navigation must be clearly identifiable but visually restrained.
+
+## 4.3 Spacing system
+
+Use a consistent spacing scale.
+
+Prefer multiples of 4px or 8px.
+
+Maintain:
+
+- Consistent page padding.
+- Consistent component spacing.
+- Consistent section spacing.
+- Consistent form spacing.
+- Consistent alignment.
+- Consistent vertical rhythm.
+
+Avoid arbitrary margins and padding.
+
+## 4.4 Borders, surfaces and shadows
+
+Use restrained borders.
+
+Use subtle surface differentiation.
+
+Use shadows only where they improve hierarchy.
+
+Avoid thick borders and heavy shadows.
+
+Cards should not all have identical styling.
+
+Use different compositions where the content requires it.
+
+## 4.5 Corners
+
+Use controlled corner radii.
+
+Avoid making every element excessively rounded.
+
+Buttons, inputs, cards and panels should have a consistent but restrained corner-radius system.
+
+## 4.6 Icons
+
+Use consistent line icons.
+
+Maintain consistent icon size, stroke weight and alignment.
+
+No emoji.
+
+No mixing multiple icon styles.
+
+## 4.7 Buttons
+
+Create clear button hierarchy:
+
+- Primary.
+- Secondary.
+- Tertiary or text.
+- Destructive.
+- Icon-only.
+
+Each button must have:
+
+- Default state.
+- Hover state.
+- Pressed state.
+- Focus state.
+- Disabled state.
+- Loading state where applicable.
+
+Do not create decorative buttons that do nothing.
+
+## 4.8 Inputs and forms
+
+Inputs must support:
+
+- Default state.
+- Focus state.
+- Filled state.
+- Validation state.
+- Error state.
+- Disabled state.
+
+Use helpful inline validation.
+
+Forms should be clean, compact and easy to understand.
+
+Dialogs must be accessible and dismissible.
+
+Confirm destructive actions.
+
+## 4.9 Animations
+
+Use subtle, purposeful transitions.
+
+Examples:
+
+- Navigation selection.
+- Button interaction.
+- Task completion.
+- Progress updates.
+- Dialog appearance.
+- Timer state changes.
+- Dropdown opening.
+
+Animations must be quick and restrained.
+
+Avoid excessive motion, bouncing and decorative animation.
+
+Respect reduced-motion preferences.
+
+---
+
+# PART 5 — SAMPLE DATA AND REALISTIC PROTOTYPE CONTENT
+
+The application must not look empty.
+
+Create realistic demonstration data.
+
+Use a demo student profile.
+
+Create at least:
+
+- 4 subjects.
+- 12–16 chapters distributed across subjects.
+- 8–12 tasks.
+- 4–6 upcoming timetable sessions.
+- 3–4 completed study sessions.
+- 2 upcoming examinations.
+- 1–2 sample study groups.
+- 5–8 sample resources across different categories.
+
+Use coherent relationships between data.
+
+For example:
+
+- A task should reference an existing subject.
+- A timetable session should reference an existing subject.
+- A study session should reference an existing subject.
+- An examination should reference a valid subject.
+- Resource results should match their displayed subject and topic.
+
+Avoid random or contradictory sample information.
+
+All demonstration content must be clearly identifiable as sample data where necessary.
+
+---
+
+# PART 6 — TECHNICAL IMPLEMENTATION
+
+## 6.1 Frontend
+
+Use:
+
+- React.
+- TypeScript.
+- Tailwind CSS.
+- Reusable components.
+- Lucide icons.
+- A clean component architecture.
+
+Keep code modular and readable.
+
+Avoid putting the entire application in one giant component.
+
+Use proper TypeScript types.
+
+Avoid unnecessary dependencies.
+
+Do not use `any` as a shortcut when a proper type can be defined.
+
+## 6.2 State and persistence
+
+The prototype must have functional interactions.
+
+Persist suitable demo data locally so that:
+
+- Created tasks remain after refresh.
+- Edited subjects remain after refresh.
+- Timetable changes remain after refresh.
+- Study-session history remains after refresh.
+- Saved resources remain after refresh.
+- Theme preferences remain after refresh.
+
+Use local storage for the initial prototype where appropriate.
+
+Structure data access so that local storage can later be replaced by Supabase.
+
+Do not mix persistence logic throughout UI components.
+
+## 6.3 Backend architecture
+
+The intended production architecture is:
+
+- React + TypeScript frontend.
+- Python + FastAPI backend.
+- Supabase PostgreSQL database.
+- Supabase Authentication.
+- Supabase Storage.
+- Supabase Realtime for study groups.
+
+For the immediate prototype, do not spend time configuring every production service.
+
+However, structure the frontend so the eventual backend integration is straightforward.
+
+## 6.4 Python is a mandatory part of the product
+
+Python must have a genuine technical role.
+
+The main Python component is the Resource Discovery service.
+
+The intended backend directory structure should be:
+
+`backend/`
+- `app/`
+- `app/main.py`
+- `app/api/`
+- `app/services/`
+- `app/models/`
+- `app/schemas/`
+- `app/data/`
+- `requirements.txt`
+- `.env.example`
+- `README.md`
+
+The eventual FastAPI service should expose endpoints such as:
+
+- `GET /health`
+- `GET /api/resources/search`
+- `GET /api/resources/categories`
+- `GET /api/resources/subjects`
+
+Resource search should accept a query and optional filters.
+
+The Python service should be responsible for:
+
+1. Query normalisation.
+2. Topic and subject classification.
+3. Resource categorisation.
+4. Duplicate detection.
+5. Result normalisation.
+6. Relevance ranking.
+7. Filtering.
+8. Returning structured resource metadata.
+
+Use Python models and schemas for predictable API responses.
+
+Do not pretend that a Python backend exists if only frontend demo data has been implemented.
+
+If you cannot implement the Python service inside the current frontend environment, create a clearly documented integration contract and leave the backend implementation to the dedicated Python development stage.
+
+## 6.5 Supabase readiness
+
+Prepare the architecture for future Supabase integration.
+
+Potential tables:
+
+- profiles
+- subjects
+- chapters
+- tasks
+- timetable_sessions
+- study_sessions
+- exams
+- study_groups
+- study_group_members
+- shared_group_sessions
+- saved_resources
+
+Use appropriate relationships and user ownership.
+
+For production, enforce Row Level Security.
+
+Private user data must not be accessible to other users.
+
+Group data must only be accessible to authorised members.
+
+Do not expose Supabase service-role keys in the frontend.
+
+Do not pretend that database persistence, authentication or realtime functionality is operational before it has actually been configured and tested.
+
+---
+
+# PART 7 — FUNCTIONAL QUALITY REQUIREMENTS
+
+Every visible control must have a meaningful action.
+
+Test the following:
+
+- Navigation between all sections.
+- Create, edit and delete a subject.
+- Add and complete a chapter.
+- Create, edit and delete a task.
+- Mark a task complete and undo it.
+- Add and modify timetable sessions.
+- Detect timetable conflicts.
+- Start, pause, resume and stop the timer.
+- Refresh while the timer is active and verify recovery.
+- Save study-session history without duplicates.
+- Add and update examinations.
+- Create and join a demonstration study group.
+- Save and remove resources.
+- Search and filter demonstration resources.
+- Switch light and dark themes.
+- Verify preferences persist.
+- Verify responsive layouts.
+
+Do not leave placeholder links or inert buttons.
+
+If a feature cannot be fully operational in the prototype, make its limitations clear and implement the best honest demonstration possible.
+
+---
+
+# PART 8 — EMPTY STATES, ERRORS AND MICRO-INTERACTIONS
+
+Design all important application states.
+
+Examples:
+
+- No subjects added.
+- No tasks available.
+- No upcoming examinations.
+- No study sessions recorded.
+- No resource search results.
+- No saved resources.
+- No study groups joined.
+- Search loading.
+- Search error.
+- Form validation error.
+- Successful task creation.
+- Successful session completion.
+- Confirmation before deletion.
+
+Empty states should be useful and attractive.
+
+Provide a clear next action.
+
+Do not use generic illustrations or unnecessary decorative graphics.
+
+Use concise, human interface copy.
+
+Notifications should be actionable and dismissible.
+
+Use skeleton loading only where loading is genuinely relevant.
+
+---
+
+# PART 9 — RESPONSIVE DESIGN AND ACCESSIBILITY
+
+The application must work on:
+
+- Desktop.
+- Laptop.
+- Tablet.
+- Mobile.
+
+Check for:
+
+- No horizontal overflow.
+- Proper navigation behaviour.
+- Readable typography.
+- Appropriate spacing.
+- Responsive charts.
+- Correctly sized buttons.
+- Usable forms.
+- Mobile-friendly dialogs.
+
+Accessibility requirements:
+
+- Semantic HTML.
+- Keyboard navigation.
+- Visible focus indicators.
+- Screen-reader labels.
+- Appropriate contrast.
+- Accessible dialogs.
+- Reduced-motion support.
+- Adequate touch targets.
+
+Do not sacrifice accessibility for visual appearance.
+
+---
+
+# PART 10 — FINAL DESIGN AND QUALITY REVIEW
+
+Before considering the prototype complete, review every page.
+
+Ask yourself:
+
+1. Does it look like a professionally designed product?
+2. Is the visual identity consistent?
+3. Does it follow the exact colour palette?
+4. Is Instrument Serif used selectively?
+5. Is DM Mono used appropriately?
+6. Is the Deep Evergreen dark theme genuinely well designed?
+7. Does the dashboard have a distinctive composition?
+8. Are the screens visually consistent?
+9. Are the layouts responsive?
+10. Are the controls functional?
+11. Is sample data coherent?
+12. Are empty and error states handled?
+13. Are there any generic AI-dashboard patterns?
+14. Are there any unnecessary decorative elements?
+15. Is any button or link non-functional?
+16. Is the code structured for future development?
+
+Fix obvious visual and functional issues before finishing.
+
+Do not change the product scope or the locked visual identity during this review.
+
+---
+
+# PART 11 — BUILD PRIORITY FOR THIS PROTOTYPE
+
+Time is limited. Build in this order.
+
+**Priority 1 — Visual foundation**
+- Design tokens.
+- Typography.
+- Navigation.
+- Light theme.
+- Dark theme.
+- Responsive shell.
+
+**Priority 2 — High-quality core experience**
+- Dashboard.
+- Subjects.
+- Tasks.
+- Timetable.
+- Study Timer.
+
+**Priority 3 — Remaining feature screens**
+- Progress.
+- Exams.
+- Study Groups.
+- Resource Discovery.
+- Account and Settings.
+
+**Priority 4 — Functional polish**
+- Working controls.
+- Sample data.
+- Persistence.
+- Empty states.
+- Error states.
+- Responsive review.
+
+Do not sacrifice the design quality of the core screens just to create ten unfinished screens.
+
+All ten features must be represented, but the Dashboard, Study Timer and Resource Discovery deserve particular attention.
+
+---
+
+# FINAL INSTRUCTION
+
+Build MARGIN as a coherent, premium, beautifully art-directed student productivity platform.
+
+Follow the exact creative direction: **ATELIER EDITORIAL × MODERNIST INSTRUMENT**.
+
+Preserve the locked colour palettes, typography and product scope.
+
+Do not improvise a different visual identity.
+
+Do not generate a generic dashboard.
+
+Do not use emoji.
+
+Do not add unrelated features.
+
+Do not create decorative controls that do nothing.
+
+Do not claim backend functionality that has not been implemented.
+
+Use realistic demonstration data and make the prototype genuinely interactive.
+
+Prioritise visual excellence, functional consistency, responsive design and clean code.
+
+The final result should be polished enough to confidently present as a serious product prototype, while remaining technically structured for future development with Python, FastAPI and Supabase.

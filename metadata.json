@@ -1,0 +1,8 @@
+{
+  "name": "Remix MARGIN",
+  "description": "An editorial academic study planner and learning productivity workspace for organizing subjects, tasks, timetables, study sessions, exams, study groups, and educational resources.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

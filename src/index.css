@@ -1,0 +1,103 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  --bg-canvas: #F5F3EE;
+  --bg-stone: #E7E4DC;
+  --bg-surface: #FFFFFF;
+  --bg-hover: #EFECE4;
+  --text-primary: #303A35;
+  --text-secondary: #5B6660;
+  --text-muted: #7C8781;
+  --border-hairline: rgba(48, 58, 53, 0.11);
+  --border-strong: rgba(48, 58, 53, 0.22);
+
+  --accent-sage: #8B9B83;
+  --accent-sage-deep: #5C6D55;
+  --accent-sage-soft: rgba(139, 155, 131, 0.16);
+  --accent-clay: #D5A18E;
+  --accent-clay-deep: #9F624D;
+  --accent-clay-soft: rgba(213, 161, 142, 0.18);
+  --accent-oat: #D9CDAA;
+  --accent-oat-deep: #8A7B4F;
+  --accent-oat-soft: rgba(217, 205, 170, 0.28);
+  --accent-lavender: #B9B6C8;
+  --accent-lavender-deep: #6C6880;
+  --accent-lavender-soft: rgba(185, 182, 200, 0.22);
+}
+
+.dark {
+  --bg-canvas: #121513;
+  --bg-stone: #161A17;
+  --bg-surface: #191E1B;
+  --bg-hover: #232A26;
+  --text-primary: #EAE9E3;
+  --text-secondary: #9AA19C;
+  --text-muted: #747C77;
+  --border-hairline: rgba(234, 233, 227, 0.09);
+  --border-strong: rgba(234, 233, 227, 0.18);
+
+  --accent-sage: #849E92;
+  --accent-sage-deep: #9CB6AA;
+  --accent-sage-soft: rgba(132, 158, 146, 0.16);
+  --accent-clay: #C48E7A;
+  --accent-clay-deep: #DAA795;
+  --accent-clay-soft: rgba(196, 142, 122, 0.16);
+  --accent-oat: #D4C8A8;
+  --accent-oat-deep: #E4DAC0;
+  --accent-oat-soft: rgba(212, 200, 168, 0.14);
+  --accent-lavender: #A8A6B9;
+  --accent-lavender-deep: #C1BFD0;
+  --accent-lavender-soft: rgba(168, 166, 185, 0.16);
+}
+
+@layer base {
+  html {
+    font-family: "DM Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    background-color: var(--bg-canvas);
+    color: var(--text-primary);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    color-scheme: light;
+  }
+
+  html.dark {
+    color-scheme: dark;
+  }
+
+  body {
+    background-color: var(--bg-canvas);
+    color: var(--text-primary);
+    margin: 0;
+    overflow-x: hidden;
+  }
+
+  *:focus-visible {
+    outline: 2px solid var(--accent-sage);
+    outline-offset: 2px;
+  }
+}
+
+.font-serif-editorial {
+  font-family: "Lora", Georgia, serif;
+}
+
+.font-mono-tabular {
+  font-family: "DM Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
