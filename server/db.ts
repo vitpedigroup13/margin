@@ -47,6 +47,18 @@ export function getDatabaseEngine(): 'supabase' | 'sqlite' {
   return isSupabaseConfigured() ? 'supabase' : 'sqlite';
 }
 
+export function assertProductionDatabaseConfig(): void {
+  if (
+    process.env.NODE_ENV === 'production' &&
+    !isSupabaseConfigured() &&
+    process.env.ALLOW_EPHEMERAL_SQLITE !== 'true'
+  ) {
+    throw new Error(
+      'SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY are required in production to prevent ephemeral SQLite data loss. Configure Supabase environment variables (or explicitly set ALLOW_EPHEMERAL_SQLITE=true only for temporary local testing).'
+    );
+  }
+}
+
 export async function checkDatabaseHealth(): Promise<{
   status: 'ok' | 'degraded';
   database: 'supabase' | 'sqlite';
@@ -60,6 +72,12 @@ export async function checkDatabaseHealth(): Promise<{
       connected: res.ok,
     };
   }
+  if (
+    process.env.NODE_ENV === 'production' &&
+    process.env.ALLOW_EPHEMERAL_SQLITE !== 'true'
+  ) {
+    return { status: 'degraded', database: 'sqlite', connected: false };
+  }
   try {
     getSqliteDb().prepare('SELECT 1 AS ok').get();
     return { status: 'ok', database: 'sqlite', connected: true };
@@ -70,7 +88,9 @@ export async function checkDatabaseHealth(): Promise<{
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
-const DATA_DIR = path.resolve(__dirname, '..', 'data');
+const APP_ROOT =
+  path.basename(__dirname) === 'server' ? path.resolve(__dirname, '..') : __dirname;
+const DATA_DIR = path.join(APP_ROOT, 'data');
 const DB_PATH = path.join(DATA_DIR, 'margin.db');
 
 let sqliteDbInstance: DatabaseSync | null = null;

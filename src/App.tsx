@@ -17,6 +17,7 @@ import { AuthView } from './components/features/AuthView';
 import { ZenFocusOverlay } from './components/features/ZenFocusOverlay';
 import { EditorialMomentBanner } from './components/features/EditorialMomentBanner';
 import { GlobalQuickModals } from './components/modals/QuickActionModals';
+import { OfflineIndicator } from './components/ui/OfflineIndicator';
 
 const MarginContent: React.FC = () => {
   const { activeNav } = useMargin();
@@ -180,6 +181,7 @@ export default function App() {
           showSplash={showSplash}
           onSplashComplete={() => setShowSplash(false)}
         />
+        <OfflineIndicator />
       </AmbientSoundProvider>
     </MarginProvider>
   );

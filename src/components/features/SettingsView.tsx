@@ -10,6 +10,7 @@ import {
   PageHeader,
   ToggleSwitch,
 } from '../ui/Primitives';
+import { PWAInstallButton } from '../ui/PWAInstallButton';
 
 export const SettingsView: React.FC = () => {
   const {
@@ -168,6 +169,8 @@ export const SettingsView: React.FC = () => {
           </Button>
         </div>
       </section>
+
+      <PWAInstallButton variant="panel" />
 
       {/* Profile Editing */}
       <section className="pb-8 border-b border-[var(--border-hairline)]">

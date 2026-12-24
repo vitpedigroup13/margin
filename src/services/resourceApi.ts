@@ -57,23 +57,34 @@ export const resourceApi = {
       };
     }
 
-    const endpoint = CUSTOM_API_BASE_URL
-      ? `${CUSTOM_API_BASE_URL}/api/resources/search`
-      : '/api/resources/search';
-
-    const res = await fetch(endpoint, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        query: trimmedQuery,
-        category: params.category ?? 'all',
-        level: params.level ?? 'all',
-        language: params.language ?? 'all',
-        sortBy: params.sortBy ?? 'popularity',
-      }),
-    });
+    let res: Response;
+    if (CUSTOM_API_BASE_URL) {
+      const searchParams = new URLSearchParams({ q: trimmedQuery });
+      if (params.category && params.category !== 'all') {
+        searchParams.set('category', params.category);
+      }
+      if (params.language && params.language !== 'all') {
+        searchParams.set('language', params.language);
+      }
+      res = await fetch(
+        `${CUSTOM_API_BASE_URL}/api/resources/search?${searchParams.toString()}`,
+        { method: 'GET' }
+      );
+    } else {
+      res = await fetch('/api/resources/search', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          query: trimmedQuery,
+          category: params.category ?? 'all',
+          level: params.level ?? 'all',
+          language: params.language ?? 'all',
+          sortBy: params.sortBy ?? 'popularity',
+        }),
+      });
+    }
 
     if (!res.ok) {
       let message = `Search request failed (${res.status}).`;
@@ -92,6 +103,7 @@ export const resourceApi = {
       items?: AcademicResource[];
       total?: number;
       normalizedQuery?: string;
+      normalized_query?: string;
       groundingSources?: GroundingSource[];
     };
 
@@ -100,7 +112,8 @@ export const resourceApi = {
       items,
       total: typeof data.total === 'number' ? data.total : items.length,
       sourceMode: 'internet',
-      normalizedQuery: data.normalizedQuery ?? trimmedQuery.toLowerCase(),
+      normalizedQuery:
+        data.normalizedQuery ?? data.normalized_query ?? trimmedQuery.toLowerCase(),
       groundingSources: Array.isArray(data.groundingSources) ? data.groundingSources : [],
     };
   },

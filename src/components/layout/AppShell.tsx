@@ -34,6 +34,7 @@ import {
 } from '../../utils/marginUtils';
 import { CommandPaletteModal } from '../modals/CommandPaletteModal';
 import { ThemeToggleSwitch } from '../ui/Primitives';
+import { PWAInstallButton } from '../ui/PWAInstallButton';
 
 interface NavItemConfig {
   id: NavSection;
@@ -145,6 +146,35 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [zenModeOpen]);
+
+  // Support Android hardware/gesture back button navigation between workspace tabs
+  const isPopNavRef = React.useRef(false);
+  useEffect(() => {
+    const handlePopState = (e: PopStateEvent) => {
+      const targetNav = (e.state as { marginNav?: NavSection } | null)?.marginNav;
+      if (targetNav) {
+        isPopNavRef.current = true;
+        setMobileMenuOpen(false);
+        setActiveNav(targetNav);
+      }
+    };
+    window.addEventListener('popstate', handlePopState);
+    if (!window.history.state?.marginNav) {
+      window.history.replaceState({ marginNav: activeNav }, '');
+    }
+    return () => window.removeEventListener('popstate', handlePopState);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
+    if (isPopNavRef.current) {
+      isPopNavRef.current = false;
+      return;
+    }
+    if (window.history.state?.marginNav !== activeNav) {
+      window.history.pushState({ marginNav: activeNav }, '');
+    }
+  }, [activeNav]);
 
   const handleNavigate = (nav: NavSection) => {
     if (nav !== 'subjects') {
@@ -328,7 +358,7 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
       </aside>
 
       {/* Mobile Top Header (frosted glass, <10% viewport height) */}
-      <header className="lg:hidden sticky top-0 z-30 flex items-center justify-between px-4 h-14 border-b border-[var(--border-hairline)] surface-glass-bar">
+      <header className="lg:hidden sticky top-0 z-30 flex items-center justify-between px-4 pt-[env(safe-area-inset-top)] h-[calc(3.5rem+env(safe-area-inset-top))] border-b border-[var(--border-hairline)] surface-glass-bar">
         <button
           type="button"
           onClick={() => handleNavigate('dashboard')}
@@ -390,7 +420,7 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
 
       {/* Mobile Navigation Drawer */}
       {mobileMenuOpen && (
-        <div className="lg:hidden fixed inset-0 top-14 z-40 bg-[var(--bg-canvas)] overflow-y-auto p-4 pb-24 border-t border-[var(--border-hairline)]">
+        <div className="lg:hidden fixed inset-0 top-[calc(3.5rem+env(safe-area-inset-top))] z-40 bg-[var(--bg-canvas)] overflow-y-auto p-4 pb-[calc(6rem+env(safe-area-inset-bottom))] border-t border-[var(--border-hairline)]">
           <div className="space-y-1">
             {PRIMARY_NAV.map((item) => {
               const Icon = item.icon;
@@ -423,6 +453,9 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
               <Settings className="w-4 h-4 shrink-0" />
               <span>Account & Settings</span>
             </button>
+          </div>
+          <div className="mt-4 pt-4 border-t border-[var(--border-hairline)]">
+            <PWAInstallButton variant="compact" />
           </div>
         </div>
       )}
@@ -538,7 +571,7 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
         </header>
 
         {/* Viewport Body */}
-        <main className="flex-1 w-full max-w-[1200px] mx-auto px-4 sm:px-6 lg:px-8 py-6 lg:py-8 pb-24 lg:pb-12">
+        <main className="flex-1 w-full max-w-[1200px] mx-auto px-4 sm:px-6 lg:px-8 py-6 lg:py-8 pb-[calc(6rem+env(safe-area-inset-bottom))] lg:pb-12">
           {upNext && (
             <div className="lg:hidden mb-5 flex items-center h-10 rounded-md border border-[var(--border-hairline)] bg-[var(--bg-surface)] overflow-hidden">
               <button
@@ -589,7 +622,7 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
       {/* Mobile Bottom Navigation */}
       <nav
         aria-label="Mobile navigation"
-        className="lg:hidden fixed bottom-0 inset-x-0 z-30 grid grid-cols-5 h-14 border-t border-[var(--border-hairline)] surface-glass-bar"
+        className="lg:hidden fixed bottom-0 inset-x-0 z-30 grid grid-cols-5 pb-[env(safe-area-inset-bottom)] h-[calc(3.5rem+env(safe-area-inset-bottom))] border-t border-[var(--border-hairline)] surface-glass-bar"
       >
         {MOBILE_BAR_ITEMS.map((item) => {
           const Icon = item.icon;
@@ -628,7 +661,7 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
       {toasts.length > 0 && (
         <div
           aria-live="polite"
-          className="fixed bottom-20 lg:bottom-6 right-4 lg:right-6 z-[60] flex flex-col gap-2 max-w-sm w-[calc(100%-2rem)] sm:w-auto pointer-events-none"
+          className="fixed bottom-[calc(5rem+env(safe-area-inset-bottom))] lg:bottom-6 right-4 lg:right-6 z-[60] flex flex-col gap-2 max-w-sm w-[calc(100%-2rem)] sm:w-auto pointer-events-none"
         >
           {toasts.map((toast) => (
             <div

@@ -257,6 +257,10 @@ export const MarginProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   stateRef.current = state;
   const lastSyncedKeyRef = useRef<string>('');
   const syncTimeoutRef = useRef<number | null>(null);
+  const syncInFlightRef = useRef<boolean>(false);
+  const syncPendingRef = useRef<boolean>(false);
+  const syncPromiseRef = useRef<Promise<void> | null>(null);
+  const syncEpochRef = useRef<number>(0);
   const lastSyncErrorToastAtRef = useRef<number>(0);
   const dailyGoalNotifiedDateRef = useRef<string | null>(null);
   const pushToastRef = useRef<
@@ -268,26 +272,58 @@ export const MarginProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     if (authStatusRef.current !== 'authenticated' || !snapshot.profile.isDemoSignedIn) return;
     const syncKey = buildWorkspaceSyncKey(snapshot);
     if (!forceRetry && syncKey === lastSyncedKeyRef.current) return;
-    lastSyncedKeyRef.current = syncKey;
-    try {
-      await marginApi.saveWorkspace(snapshot);
-    } catch (err) {
-      if (lastSyncedKeyRef.current === syncKey) {
-        lastSyncedKeyRef.current = '';
-      }
-      console.error('Workspace sync failed:', err);
-      const now = Date.now();
-      if (forceRetry || now - lastSyncErrorToastAtRef.current > 15_000) {
-        lastSyncErrorToastAtRef.current = now;
-        pushToastRef.current(
-          'Changes could not sync to the server. Check your connection.',
-          'Retry',
-          () => {
-            void performWorkspaceSync(true);
-          }
-        );
-      }
+
+    // Serialize workspace saves so overlapping PUTs cannot arrive out of order
+    if (syncInFlightRef.current) {
+      syncPendingRef.current = true;
+      return;
     }
+
+    const epoch = syncEpochRef.current;
+    syncInFlightRef.current = true;
+    let activePromise: Promise<void> | null = null;
+    activePromise = (async () => {
+      try {
+        await marginApi.saveWorkspace(snapshot);
+        if (epoch === syncEpochRef.current) {
+          lastSyncedKeyRef.current = syncKey;
+        }
+      } catch (err) {
+        if (epoch !== syncEpochRef.current) return;
+        console.error('Workspace sync failed:', err);
+        const now = Date.now();
+        if (forceRetry || now - lastSyncErrorToastAtRef.current > 15_000) {
+          lastSyncErrorToastAtRef.current = now;
+          pushToastRef.current(
+            'Changes could not sync to the server. Check your connection.',
+            'Retry',
+            () => {
+              void performWorkspaceSync(true);
+            }
+          );
+        }
+      } finally {
+        syncInFlightRef.current = false;
+        if (syncPromiseRef.current === activePromise) {
+          syncPromiseRef.current = null;
+        }
+        const shouldFlushPending =
+          syncPendingRef.current &&
+          epoch === syncEpochRef.current &&
+          authStatusRef.current === 'authenticated' &&
+          stateRef.current.profile.isDemoSignedIn;
+        syncPendingRef.current = false;
+        if (shouldFlushPending) {
+          const latestKey = buildWorkspaceSyncKey(stateRef.current);
+          if (latestKey !== lastSyncedKeyRef.current) {
+            void performWorkspaceSync(false);
+          }
+        }
+      }
+    })();
+
+    syncPromiseRef.current = activePromise;
+    await activePromise;
   }, []);
 
   // Debounce-sync authenticated workspace mutations to server backend
@@ -314,6 +350,17 @@ export const MarginProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     };
   }, [state, authStatus, performWorkspaceSync]);
 
+  // Automatically retry unsynced workspace changes when connectivity returns
+  useEffect(() => {
+    const handleOnline = () => {
+      if (authStatusRef.current === 'authenticated' && stateRef.current.profile.isDemoSignedIn) {
+        void performWorkspaceSync(false);
+      }
+    };
+    window.addEventListener('online', handleOnline);
+    return () => window.removeEventListener('online', handleOnline);
+  }, [performWorkspaceSync]);
+
   // Listen to OS system theme changes
   useEffect(() => {
     if (!window.matchMedia) return;
@@ -336,6 +383,20 @@ export const MarginProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       root.classList.add('dark');
     } else {
       root.classList.remove('dark');
+    }
+
+    const themeColorMeta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
+    if (themeColorMeta) {
+      themeColorMeta.setAttribute('content', resolvedTheme === 'dark' ? '#121513' : '#F5F3EE');
+    }
+    const appleBarMeta = document.querySelector<HTMLMetaElement>(
+      'meta[name="apple-mobile-web-app-status-bar-style"]'
+    );
+    if (appleBarMeta) {
+      appleBarMeta.setAttribute(
+        'content',
+        resolvedTheme === 'dark' ? 'black-translucent' : 'default'
+      );
     }
   }, [resolvedTheme]);
 
@@ -400,6 +461,8 @@ export const MarginProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       window.clearTimeout(syncTimeoutRef.current);
       syncTimeoutRef.current = null;
     }
+    syncEpochRef.current += 1;
+    syncPendingRef.current = false;
     const wasAuthenticated = authStatusRef.current === 'authenticated';
     authStatusRef.current = 'unauthenticated';
     lastSyncedKeyRef.current = '';
@@ -428,12 +491,16 @@ export const MarginProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     try {
       await marginApi.getMe();
       const hydrated = await marginApi.getWorkspace();
+      syncEpochRef.current += 1;
+      syncPendingRef.current = false;
       lastSyncedKeyRef.current = buildWorkspaceSyncKey(hydrated.workspace);
       setState(hydrated.workspace);
       authStatusRef.current = 'authenticated';
       setAuthStatus('authenticated');
     } catch (err) {
       if (err instanceof ApiError && err.status === 401) {
+        syncEpochRef.current += 1;
+        syncPendingRef.current = false;
         lastSyncedKeyRef.current = '';
         setState(createSignedOutState());
         authStatusRef.current = 'unauthenticated';
@@ -457,6 +524,8 @@ export const MarginProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   }, [bootstrapAuthSession]);
 
   const clearAuthErrorToSignIn = useCallback(() => {
+    syncEpochRef.current += 1;
+    syncPendingRef.current = false;
     setAuthError(null);
     lastSyncedKeyRef.current = '';
     setState(createSignedOutState());
@@ -736,6 +805,8 @@ export const MarginProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
   const applyAuthenticatedSession = useCallback(
     (workspace: WorkspaceState, message: string) => {
+      syncEpochRef.current += 1;
+      syncPendingRef.current = false;
       lastSyncedKeyRef.current = buildWorkspaceSyncKey(workspace);
       setState(workspace);
       authStatusRef.current = 'authenticated';
@@ -783,7 +854,14 @@ export const MarginProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         syncTimeoutRef.current = null;
       }
       try {
-        await marginApi.saveWorkspace(stateRef.current);
+        if (syncPromiseRef.current) {
+          await syncPromiseRef.current;
+        }
+        const finalKey = buildWorkspaceSyncKey(stateRef.current);
+        if (finalKey !== lastSyncedKeyRef.current) {
+          await marginApi.saveWorkspace(stateRef.current);
+          lastSyncedKeyRef.current = finalKey;
+        }
       } catch {
         // Proceed with sign out even if final flush fails
       }
@@ -792,6 +870,8 @@ export const MarginProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       } catch {
         // Ensure local sign-out completes cleanly even on network failure
       }
+      syncEpochRef.current += 1;
+      syncPendingRef.current = false;
       authStatusRef.current = 'unauthenticated';
       setAuthStatus('unauthenticated');
       setAuthError(null);
@@ -813,6 +893,11 @@ export const MarginProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       syncTimeoutRef.current = null;
     }
     try {
+      syncEpochRef.current += 1;
+      syncPendingRef.current = false;
+      if (syncPromiseRef.current) {
+        await syncPromiseRef.current;
+      }
       const fresh = await marginApi.resetWorkspace();
       resetWittyMessageHistory();
       lastSyncedKeyRef.current = buildWorkspaceSyncKey(fresh);

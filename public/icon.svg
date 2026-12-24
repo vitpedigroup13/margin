@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <rect width="512" height="512" fill="#F5F3EE" />
+  <rect
+    x="38"
+    y="38"
+    width="436"
+    height="436"
+    rx="28"
+    fill="none"
+    stroke="#303A35"
+    stroke-opacity="0.14"
+    stroke-width="3"
+  />
+  <!-- Editorial serif M monogram matching MARGIN Lora typography -->
+  <g fill="#303A35">
+    <!-- Left stem -->
+    <rect x="148" y="150" width="22" height="196" />
+    <!-- Right stem -->
+    <rect x="336" y="150" width="28" height="196" />
+    <!-- Left top serif -->
+    <rect x="128" y="148" width="56" height="10" rx="2" />
+    <!-- Left bottom serif -->
+    <rect x="128" y="338" width="62" height="10" rx="2" />
+    <!-- Right top serif -->
+    <rect x="328" y="148" width="56" height="10" rx="2" />
+    <!-- Right bottom serif -->
+    <rect x="316" y="338" width="68" height="10" rx="2" />
+    <!-- Left-to-center heavy diagonal -->
+    <polygon points="148,148 184,148 264,336 244,336" />
+    <!-- Center-to-right hairline diagonal -->
+    <polygon points="348,148 364,148 264,336 248,336" />
+  </g>
+  <!-- Signature sage botanical rule -->
+  <rect x="200" y="378" width="112" height="8" rx="4" fill="#8B9B83" />
+</svg>

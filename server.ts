@@ -16,6 +16,7 @@ import {
   verifyPassword,
 } from './server/auth.ts';
 import {
+  assertProductionDatabaseConfig,
   checkDatabaseHealth,
   createSharedStudyGroup,
   createUserAccount,
@@ -39,7 +40,6 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 const PORT = Number(process.env.PORT) || 3000;
-const SEARCH_TIMEOUT_MS = 3000;
 
 interface SearchRequestPayload {
   query?: string;
@@ -661,6 +661,7 @@ function authRateLimitMiddleware(req: Request, res: Response, next: NextFunction
 }
 
 async function startServer() {
+  assertProductionDatabaseConfig();
   const app = express();
   app.set('trust proxy', 1);
   app.disable('x-powered-by');
@@ -1158,7 +1159,7 @@ async function startServer() {
   if (process.env.NODE_ENV === 'production') {
     const distPath = path.resolve(__dirname, 'dist');
     app.use(express.static(distPath));
-    app.get('/{*splat}', (_req: Request, res: Response) => {
+    app.get('*', (_req: Request, res: Response) => {
       const indexHtml = path.join(distPath, 'index.html');
       if (fs.existsSync(indexHtml)) {
         res.sendFile(indexHtml);
@@ -1167,12 +1168,40 @@ async function startServer() {
       }
     });
   } else {
+    const enableHmr = process.env.ENABLE_HMR === 'true';
     const vitePromise = (async () => {
       const { createServer: createViteServer } = await import('vite');
       return createViteServer({
+        plugins: enableHmr
+          ? []
+          : [
+              {
+                name: 'disable-preview-hmr-ws',
+                apply: 'serve',
+                transform(code, id) {
+                  if (id.includes('/vite/dist/client/client.mjs')) {
+                    return code
+                      .replace(
+                        'transport.connect(createHMRHandler(handleMessage));',
+                        '/* HMR WebSocket disabled in non-HMR preview environment */'
+                      )
+                      .replace(
+                        'else throw new SendBeforeConnectError("send was called before connect");',
+                        'else return;'
+                      )
+                      .replace(
+                        'else throw new SendBeforeConnectError("invoke was called before connect");',
+                        'else return;'
+                      );
+                  }
+                  return null;
+                },
+              },
+            ],
         server: {
           middlewareMode: true,
-          hmr: process.env.DISABLE_HMR === 'true' ? false : { server: httpServer },
+          hmr: enableHmr ? { server: httpServer } : false,
+          ws: enableHmr ? undefined : false,
         },
         appType: 'spa',
       });
