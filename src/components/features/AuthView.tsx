@@ -94,8 +94,10 @@ export const AuthView: React.FC = () => {
     }
   };
 
+  const showDemoButton = import.meta.env.DEV;
+
   const handleDemoContinue = async () => {
-    if (submitting) return;
+    if (!showDemoButton || submitting) return;
     setError('');
     setSubmitting(true);
     try {
@@ -347,17 +349,19 @@ export const AuthView: React.FC = () => {
               </Button>
             </form>
 
-            <div className="pt-4 border-t border-[var(--border-hairline)]">
-              <Button
-                type="button"
-                variant="secondary"
-                disabled={submitting}
-                className="w-full justify-center"
-                onClick={handleDemoContinue}
-              >
-                Continue as Demo Student
-              </Button>
-            </div>
+            {showDemoButton && (
+              <div className="pt-4 border-t border-[var(--border-hairline)]">
+                <Button
+                  type="button"
+                  variant="secondary"
+                  disabled={submitting}
+                  className="w-full justify-center"
+                  onClick={handleDemoContinue}
+                >
+                  Continue as Demo Student
+                </Button>
+              </div>
+            )}
             </div>
           </div>
         </section>

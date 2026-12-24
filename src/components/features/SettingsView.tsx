@@ -163,7 +163,7 @@ export const SettingsView: React.FC = () => {
             ) : (
               <>
                 <LogIn className="w-3.5 h-3.5" />
-                <span>{signingOut ? 'Signing in...' : 'Resume Demo Session'}</span>
+                <span>{signingOut ? 'Signing in...' : 'Sign In'}</span>
               </>
             )}
           </Button>

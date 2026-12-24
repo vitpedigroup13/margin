@@ -818,6 +818,10 @@ async function startServer() {
   });
 
   app.post('/api/auth/demo', authRateLimitMiddleware, async (req: Request, res: Response) => {
+    if (process.env.NODE_ENV === 'production') {
+      res.status(404).json({ error: 'Demo sign-in is disabled in production.' });
+      return;
+    }
     try {
       const demoUser = await findUserById('student-demo-1');
       if (!demoUser) {
