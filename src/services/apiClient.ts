@@ -1,17 +1,16 @@
 import { StudyGroup, UserProfile, WorkspaceState } from '../types/margin';
 
-let inMemoryToken: string | null = null;
+export class ApiError extends Error {
+  readonly status: number;
 
-export function setAuthToken(token: string | null): void {
-  inMemoryToken = token;
-}
-
-export function getAuthToken(): string | null {
-  return inMemoryToken;
+  constructor(message: string, status: number) {
+    super(message);
+    this.name = 'ApiError';
+    this.status = status;
+  }
 }
 
 export interface AuthResponse {
-  token: string;
   user: UserProfile;
   workspace: WorkspaceState;
   studyGroups: StudyGroup[];
@@ -23,17 +22,30 @@ export interface GroupsResponse {
   directoryGroups: StudyGroup[];
 }
 
-async function apiRequest<T>(path: string, options: RequestInit = {}): Promise<T> {
-  const headers = new Headers(options.headers ?? {});
-  if (options.body !== undefined && !headers.has('Content-Type')) {
+interface ApiRequestOptions extends RequestInit {
+  skipUnauthorizedHandler?: boolean;
+}
+
+let unauthorizedHandler: (() => void) | null = null;
+let inFlightMePromise: Promise<{ user: UserProfile }> | null = null;
+
+export function setUnauthorizedHandler(handler: (() => void) | null): void {
+  unauthorizedHandler = handler;
+}
+
+async function apiRequest<T>(path: string, options: ApiRequestOptions = {}): Promise<T> {
+  const { skipUnauthorizedHandler = false, ...fetchOptions } = options;
+  const headers = new Headers(fetchOptions.headers ?? {});
+  if (fetchOptions.body !== undefined && !headers.has('Content-Type')) {
     headers.set('Content-Type', 'application/json');
   }
-  if (inMemoryToken) {
-    headers.set('Authorization', `Bearer ${inMemoryToken}`);
+  if (!headers.has('X-Requested-With')) {
+    headers.set('X-Requested-With', 'XMLHttpRequest');
   }
 
   const response = await fetch(path, {
-    ...options,
+    ...fetchOptions,
+    credentials: 'include',
     headers,
   });
 
@@ -45,9 +57,13 @@ async function apiRequest<T>(path: string, options: RequestInit = {}): Promise<T
   }
 
   if (!response.ok) {
+    if (response.status === 401 && !skipUnauthorizedHandler && unauthorizedHandler) {
+      unauthorizedHandler();
+    }
     const errObj = data as { error?: string; message?: string } | null;
-    throw new Error(
-      errObj?.error || errObj?.message || `Request failed (${response.status}).`
+    throw new ApiError(
+      errObj?.error || errObj?.message || `Request failed (${response.status}).`,
+      response.status
     );
   }
 
@@ -55,46 +71,52 @@ async function apiRequest<T>(path: string, options: RequestInit = {}): Promise<T
 }
 
 export const marginApi = {
-  async register(payload: {
+  getMe(): Promise<{ user: UserProfile }> {
+    if (!inFlightMePromise) {
+      inFlightMePromise = apiRequest<{ user: UserProfile }>('/api/auth/me', {
+        skipUnauthorizedHandler: true,
+        cache: 'no-store',
+      }).finally(() => {
+        inFlightMePromise = null;
+      });
+    }
+    return inFlightMePromise;
+  },
+
+  register(payload: {
     name: string;
     email: string;
     password: string;
     institution?: string;
     semester?: string;
   }): Promise<AuthResponse> {
-    const res = await apiRequest<AuthResponse>('/api/auth/register', {
+    return apiRequest<AuthResponse>('/api/auth/register', {
       method: 'POST',
+      skipUnauthorizedHandler: true,
       body: JSON.stringify(payload),
     });
-    setAuthToken(res.token);
-    return res;
   },
 
-  async login(payload: { email: string; password: string }): Promise<AuthResponse> {
-    const res = await apiRequest<AuthResponse>('/api/auth/login', {
+  login(payload: { email: string; password: string }): Promise<AuthResponse> {
+    return apiRequest<AuthResponse>('/api/auth/login', {
       method: 'POST',
+      skipUnauthorizedHandler: true,
       body: JSON.stringify(payload),
     });
-    setAuthToken(res.token);
-    return res;
   },
 
-  async loginDemo(): Promise<AuthResponse> {
-    const res = await apiRequest<AuthResponse>('/api/auth/demo', {
+  loginDemo(): Promise<AuthResponse> {
+    return apiRequest<AuthResponse>('/api/auth/demo', {
       method: 'POST',
+      skipUnauthorizedHandler: true,
     });
-    setAuthToken(res.token);
-    return res;
   },
 
   async logout(): Promise<void> {
-    try {
-      if (inMemoryToken) {
-        await apiRequest<{ ok: boolean }>('/api/auth/logout', { method: 'POST' });
-      }
-    } finally {
-      setAuthToken(null);
-    }
+    await apiRequest<{ ok: boolean }>('/api/auth/logout', {
+      method: 'POST',
+      skipUnauthorizedHandler: true,
+    });
   },
 
   getWorkspace(): Promise<{
@@ -102,7 +124,7 @@ export const marginApi = {
     studyGroups: StudyGroup[];
     directoryGroups: StudyGroup[];
   }> {
-    return apiRequest('/api/workspace');
+    return apiRequest('/api/workspace', { cache: 'no-store' });
   },
 
   async saveWorkspace(workspace: WorkspaceState): Promise<WorkspaceState> {
@@ -121,7 +143,7 @@ export const marginApi = {
   },
 
   getGroups(): Promise<GroupsResponse> {
-    return apiRequest('/api/groups');
+    return apiRequest('/api/groups', { cache: 'no-store' });
   },
 
   createGroup(payload: {
@@ -149,23 +171,41 @@ export const marginApi = {
     studyGroups?: StudyGroup[];
     directoryGroups?: StudyGroup[];
   }> {
-    const headers = new Headers({ 'Content-Type': 'application/json' });
-    if (inMemoryToken) {
-      headers.set('Authorization', `Bearer ${inMemoryToken}`);
-    }
     const response = await fetch('/api/groups/join', {
       method: 'POST',
-      headers,
+      credentials: 'include',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Requested-With': 'XMLHttpRequest',
+      },
       body: JSON.stringify(payload),
     });
-    const data = (await response.json()) as {
+
+    let data: {
       ok?: boolean;
       message?: string;
       error?: string;
       group?: StudyGroup;
       studyGroups?: StudyGroup[];
       directoryGroups?: StudyGroup[];
-    };
+    } = {};
+
+    try {
+      data = (await response.json()) as typeof data;
+    } catch {
+      // Non-JSON response
+    }
+
+    if (response.status === 401) {
+      if (unauthorizedHandler) {
+        unauthorizedHandler();
+      }
+      throw new ApiError(
+        data.error || data.message || 'Session expired or invalid. Please sign in again.',
+        401
+      );
+    }
+
     return {
       ok: response.ok && Boolean(data.ok),
       message: data.message || data.error || 'Unable to join study group.',

@@ -13,14 +13,18 @@ import { DEMO_NO_PASSWORD_SENTINEL } from './auth.ts';
 import {
   computeStudyTelemetry,
   createStarterWorkspaceForUser,
+  DuplicateEmailError,
   isDemoRow,
   mergeHydratedWorkspace,
   rowToUserProfile,
+  sanitizeIncomingWorkspace,
 } from './workspaceUtils.ts';
 import type { DbUserRow } from './workspaceUtils.ts';
 
 let cachedClient: SupabaseClient | null = null;
 let bootstrapPromise: Promise<void> | null = null;
+
+const DEMO_USER_ID = 'student-demo-1';
 
 export function isSupabaseConfigured(): boolean {
   const url = process.env.SUPABASE_URL?.trim();
@@ -62,6 +66,19 @@ function formatSupabaseError(context: string, err: { message: string; code?: str
   return new Error(`Supabase — ${context}: ${msg}`);
 }
 
+export async function sbCheckHealth(): Promise<{ ok: boolean; error?: string }> {
+  try {
+    const sb = getClient();
+    const { error } = await sb.from('margin_users').select('id').limit(1);
+    if (error) {
+      return { ok: false, error: formatSupabaseError('Health check failed', error).message };
+    }
+    return { ok: true };
+  } catch (err) {
+    return { ok: false, error: err instanceof Error ? err.message : 'Health check failed.' };
+  }
+}
+
 async function ensureDemoBootstrapped(): Promise<void> {
   if (!bootstrapPromise) {
     bootstrapPromise = (async () => {
@@ -69,7 +86,7 @@ async function ensureDemoBootstrapped(): Promise<void> {
       const { data: existingDemo, error: checkErr } = await sb
         .from('margin_users')
         .select('id')
-        .eq('id', 'student-demo-1')
+        .eq('id', DEMO_USER_ID)
         .maybeSingle();
 
       if (checkErr) {
@@ -290,6 +307,13 @@ async function fetchGroupWithRelations(
       .limit(15),
   ]);
 
+  if (membersRes.error) {
+    throw formatSupabaseError('Fetch group members failed', membersRes.error);
+  }
+  if (activityRes.error) {
+    throw formatSupabaseError('Fetch group activity failed', activityRes.error);
+  }
+
   return hydrateStudyGroup(
     groupRow,
     (membersRes.data ?? []) as SbGroupMemberRow[],
@@ -331,6 +355,7 @@ export async function sbCreateUserAccount(input: {
   email: string;
   passwordHash: string;
   institution?: string;
+  program?: string;
   semester?: string;
 }): Promise<DbUserRow> {
   await ensureDemoBootstrapped();
@@ -338,10 +363,10 @@ export async function sbCreateUserAccount(input: {
   const id = `stu-${crypto.randomUUID()}`;
   const nowIso = new Date().toISOString();
   const normalizedEmail = input.email.trim().toLowerCase();
-  const name = input.name.trim();
-  const institution = (input.institution ?? '').trim() || 'University';
-  const program = 'Undergraduate Studies';
-  const semester = (input.semester ?? '').trim() || 'Semester 1';
+  const name = input.name.trim().slice(0, 120);
+  const institution = (input.institution ?? '').trim().slice(0, 160) || 'University';
+  const program = (input.program ?? '').trim().slice(0, 160) || 'Undergraduate Studies';
+  const semester = (input.semester ?? '').trim().slice(0, 80) || 'Semester 1';
 
   const { data: created, error } = await sb
     .from('margin_users')
@@ -360,10 +385,14 @@ export async function sbCreateUserAccount(input: {
     .select('*')
     .single();
 
-  if (error || !created) {
-    throw error
-      ? formatSupabaseError('User creation failed', error)
-      : new Error('Supabase — User creation failed: No record returned.');
+  if (error) {
+    if (error.code === '23505' || /duplicate key|unique constraint/i.test(error.message)) {
+      throw new DuplicateEmailError();
+    }
+    throw formatSupabaseError('User creation failed', error);
+  }
+  if (!created) {
+    throw new Error('Supabase — User creation failed: No record returned.');
   }
 
   const profile: UserProfile = rowToUserProfile(created as DbUserRow);
@@ -374,6 +403,7 @@ export async function sbCreateUserAccount(input: {
     updated_at: nowIso,
   });
   if (wsInsertErr) {
+    await sb.from('margin_users').delete().eq('id', id);
     throw formatSupabaseError('Starter workspace creation failed', wsInsertErr);
   }
 
@@ -386,22 +416,49 @@ export async function sbGetUserStudyGroups(viewerUserId: string): Promise<{
 }> {
   await ensureDemoBootstrapped();
   const sb = getClient();
-  const { data: myMemberships } = await sb
+
+  const { data: myMemberships, error: memErr } = await sb
     .from('margin_study_group_members')
     .select('group_id')
     .eq('user_id', viewerUserId);
 
-  const joinedIds = new Set(((myMemberships ?? []) as Array<{ group_id: string }>).map((m) => m.group_id));
+  if (memErr) {
+    throw formatSupabaseError('Fetch user group memberships failed', memErr);
+  }
 
-  const { data: allGroupsRaw } = await sb
+  const joinedIds = ((myMemberships ?? []) as Array<{ group_id: string }>).map((m) => m.group_id);
+  const joinedIdSet = new Set(joinedIds);
+
+  // Fetch all groups the user belongs to directly without a global cap
+  let joinedRows: SbStudyGroupRow[] = [];
+  if (joinedIds.length > 0) {
+    const { data: joinedData, error: joinedErr } = await sb
+      .from('margin_study_groups')
+      .select('*')
+      .in('id', joinedIds)
+      .order('created_at', { ascending: false });
+    if (joinedErr) {
+      throw formatSupabaseError('Fetch joined study groups failed', joinedErr);
+    }
+    joinedRows = (joinedData ?? []) as SbStudyGroupRow[];
+  }
+
+  // Only expose seeded demo directory groups to non-members so private user groups
+  // never leak their invite codes or member lists before joining with an invite code.
+  const { data: demoDirRaw, error: dirErr } = await sb
     .from('margin_study_groups')
     .select('*')
+    .eq('created_by', DEMO_USER_ID)
     .order('created_at', { ascending: false })
-    .limit(40);
+    .limit(10);
 
-  const allGroups = (allGroupsRaw ?? []) as SbStudyGroupRow[];
-  const joinedRows = allGroups.filter((g) => joinedIds.has(g.id));
-  const unjoinedRows = allGroups.filter((g) => !joinedIds.has(g.id)).slice(0, 10);
+  if (dirErr) {
+    throw formatSupabaseError('Fetch directory study groups failed', dirErr);
+  }
+
+  const unjoinedRows = ((demoDirRaw ?? []) as SbStudyGroupRow[]).filter(
+    (g) => !joinedIdSet.has(g.id)
+  );
 
   const [studyGroups, directoryGroups] = await Promise.all([
     Promise.all(joinedRows.map((g) => fetchGroupWithRelations(g, viewerUserId))),
@@ -418,12 +475,16 @@ export async function sbHydrateWorkspaceForUser(user: DbUserRow): Promise<{
 }> {
   await ensureDemoBootstrapped();
   const sb = getClient();
-  const [{ data: wsRow }, groupsRes] = await Promise.all([
+  const [wsRes, groupsRes] = await Promise.all([
     sb.from('margin_workspaces').select('state_json').eq('user_id', user.id).maybeSingle(),
     sbGetUserStudyGroups(user.id),
   ]);
 
-  const rawJson = (wsRow as { state_json?: unknown } | null)?.state_json;
+  if (wsRes.error) {
+    throw formatSupabaseError('Workspace load failed', wsRes.error);
+  }
+
+  const rawJson = (wsRes.data as { state_json?: unknown } | null)?.state_json;
   const parsed =
     rawJson && typeof rawJson === 'object' ? (rawJson as Partial<WorkspaceState>) : {};
 
@@ -448,22 +509,15 @@ export async function sbSaveUserWorkspace(
   const sb = getClient();
   const nowIso = new Date().toISOString();
 
-  const safeName = (incomingState.profile?.name ?? user.name).trim().slice(0, 120) || user.name;
-  const safeInstitution =
-    (incomingState.profile?.institution ?? user.institution).trim().slice(0, 160) ||
-    user.institution;
-  const safeProgram =
-    (incomingState.profile?.program ?? user.program).trim().slice(0, 160) || user.program;
-  const safeSemester =
-    (incomingState.profile?.semester ?? user.semester).trim().slice(0, 80) || user.semester;
+  const { safeProfile, blob } = sanitizeIncomingWorkspace(user, incomingState);
 
   const { error: userUpdateErr } = await sb
     .from('margin_users')
     .update({
-      name: safeName,
-      institution: safeInstitution,
-      program: safeProgram,
-      semester: safeSemester,
+      name: safeProfile.name,
+      institution: safeProfile.institution,
+      program: safeProfile.program,
+      semester: safeProfile.semester,
       updated_at: nowIso,
     })
     .eq('id', user.id);
@@ -471,35 +525,20 @@ export async function sbSaveUserWorkspace(
     throw formatSupabaseError('Profile update failed', userUpdateErr);
   }
 
-  const sanitizedForBlob: WorkspaceState = {
-    ...incomingState,
-    profile: {
-      id: user.id,
-      email: user.email,
-      name: safeName,
-      institution: safeInstitution,
-      program: safeProgram,
-      semester: safeSemester,
-      isDemoSignedIn: true,
-    },
-    studyGroups: [],
-    joinableDirectoryGroups: [],
-  };
-
   const { error: wsSaveErr } = await sb.from('margin_workspaces').upsert({
     user_id: user.id,
-    state_json: sanitizedForBlob,
+    state_json: blob,
     updated_at: nowIso,
   });
   if (wsSaveErr) {
     throw formatSupabaseError('Workspace save failed', wsSaveErr);
   }
 
-  const telemetry = computeStudyTelemetry(incomingState);
+  const telemetry = computeStudyTelemetry(blob);
   const { error: memberSyncErr } = await sb
     .from('margin_study_group_members')
     .update({
-      display_name: safeName,
+      display_name: safeProfile.name,
       current_status: telemetry.currentStatus,
       current_subject_label: telemetry.currentSubjectLabel ?? null,
       today_studied_minutes: telemetry.todayStudiedMinutes,
@@ -531,14 +570,17 @@ export async function sbResetUserWorkspace(user: DbUserRow): Promise<WorkspaceSt
     joinableDirectoryGroups: [],
   };
 
-  await sb.from('margin_workspaces').upsert({
+  const { error: wsErr } = await sb.from('margin_workspaces').upsert({
     user_id: user.id,
     state_json: blob,
     updated_at: nowIso,
   });
+  if (wsErr) {
+    throw formatSupabaseError('Workspace reset failed', wsErr);
+  }
 
   const telemetry = computeStudyTelemetry(fresh);
-  await sb
+  const { error: syncErr } = await sb
     .from('margin_study_group_members')
     .update({
       current_status: telemetry.currentStatus,
@@ -548,6 +590,9 @@ export async function sbResetUserWorkspace(user: DbUserRow): Promise<WorkspaceSt
       updated_at: nowIso,
     })
     .eq('user_id', user.id);
+  if (syncErr) {
+    throw formatSupabaseError('Study telemetry reset sync failed', syncErr);
+  }
 
   return (await sbHydrateWorkspaceForUser(user)).workspace;
 }
@@ -561,14 +606,17 @@ async function generateUniqueSupabaseInviteCode(): Promise<string> {
       suffix += chars[crypto.randomInt(0, chars.length)];
     }
     const candidate = `MRG-${suffix}`;
-    const { data } = await sb
+    const { data, error } = await sb
       .from('margin_study_groups')
       .select('id')
       .eq('invite_code', candidate)
       .maybeSingle();
+    if (error) {
+      throw formatSupabaseError('Invite code check failed', error);
+    }
     if (!data) return candidate;
   }
-  return `MRG-${crypto.randomBytes(2).toString('hex').toUpperCase()}`;
+  return `MRG-${crypto.randomBytes(3).toString('hex').toUpperCase()}`;
 }
 
 export async function sbCreateSharedStudyGroup(
@@ -624,6 +672,7 @@ export async function sbCreateSharedStudyGroup(
     updated_at: nowIso,
   });
   if (memberInsertErr) {
+    await sb.from('margin_study_groups').delete().eq('id', groupId);
     throw formatSupabaseError('Add group creator failed', memberInsertErr);
   }
 
@@ -646,41 +695,60 @@ export async function sbJoinSharedStudyGroupByCode(
   user: DbUserRow,
   rawCode: string,
   privacyDefaults: { shareStatus: boolean; shareDuration: boolean }
-): Promise<{ ok: boolean; message: string; group?: StudyGroup }> {
+): Promise<{
+  ok: boolean;
+  message: string;
+  reason?: 'bad_request' | 'not_found' | 'conflict';
+  group?: StudyGroup;
+}> {
   await ensureDemoBootstrapped();
   const code = rawCode.trim().toUpperCase();
-  if (!code) {
-    return { ok: false, message: 'Enter an invitation code.' };
+  if (!code || code.length > 32) {
+    return { ok: false, reason: 'bad_request', message: 'Enter a valid invitation code.' };
   }
 
   const sb = getClient();
-  const { data: groupRow } = await sb
+  const { data: groupRow, error: grpErr } = await sb
     .from('margin_study_groups')
     .select('*')
     .eq('invite_code', code)
     .maybeSingle();
 
+  if (grpErr) {
+    throw formatSupabaseError('Study group lookup failed', grpErr);
+  }
   if (!groupRow) {
-    return { ok: false, message: 'No study group found with that invitation code.' };
+    return {
+      ok: false,
+      reason: 'not_found',
+      message: 'No study group found with that invitation code.',
+    };
   }
 
   const typedGroup = groupRow as SbStudyGroupRow;
-  const { data: existingMember } = await sb
+  const { data: existingMember, error: memCheckErr } = await sb
     .from('margin_study_group_members')
     .select('user_id')
     .eq('group_id', typedGroup.id)
     .eq('user_id', user.id)
     .maybeSingle();
 
+  if (memCheckErr) {
+    throw formatSupabaseError('Membership check failed', memCheckErr);
+  }
   if (existingMember) {
-    return { ok: false, message: `You are already a member of ${typedGroup.name}.` };
+    return {
+      ok: false,
+      reason: 'conflict',
+      message: `You are already a member of ${typedGroup.name}.`,
+    };
   }
 
   const nowIso = new Date().toISOString();
   const hydrated = (await sbHydrateWorkspaceForUser(user)).workspace;
   const telemetry = computeStudyTelemetry(hydrated);
 
-  await sb.from('margin_study_group_members').insert({
+  const { error: insertErr } = await sb.from('margin_study_group_members').insert({
     group_id: typedGroup.id,
     user_id: user.id,
     display_name: user.name,
@@ -694,8 +762,18 @@ export async function sbJoinSharedStudyGroupByCode(
     joined_at: nowIso,
     updated_at: nowIso,
   });
+  if (insertErr) {
+    if (insertErr.code === '23505') {
+      return {
+        ok: false,
+        reason: 'conflict',
+        message: `You are already a member of ${typedGroup.name}.`,
+      };
+    }
+    throw formatSupabaseError('Join study group failed', insertErr);
+  }
 
-  await sb.from('margin_study_group_activity').insert({
+  const { error: actErr } = await sb.from('margin_study_group_activity').insert({
     id: `ga-${crypto.randomUUID()}`,
     group_id: typedGroup.id,
     user_id: user.id,
@@ -703,6 +781,9 @@ export async function sbJoinSharedStudyGroupByCode(
     summary: 'Joined the study circle via invite code',
     created_at: nowIso,
   });
+  if (actErr) {
+    throw formatSupabaseError('Record join activity failed', actErr);
+  }
 
   return {
     ok: true,
@@ -714,43 +795,58 @@ export async function sbJoinSharedStudyGroupByCode(
 export async function sbLeaveSharedStudyGroup(user: DbUserRow, groupId: string): Promise<boolean> {
   await ensureDemoBootstrapped();
   const sb = getClient();
-  const { data: membership } = await sb
+  const { data: membership, error: memErr } = await sb
     .from('margin_study_group_members')
     .select('role')
     .eq('group_id', groupId)
     .eq('user_id', user.id)
     .maybeSingle();
 
+  if (memErr) {
+    throw formatSupabaseError('Check group membership failed', memErr);
+  }
   if (!membership) return false;
 
-  await sb
+  const { error: delErr } = await sb
     .from('margin_study_group_members')
     .delete()
     .eq('group_id', groupId)
     .eq('user_id', user.id);
+  if (delErr) {
+    throw formatSupabaseError('Leave study group failed', delErr);
+  }
 
-  const { data: nextMembers } = await sb
+  const { data: nextMembers, error: nextErr } = await sb
     .from('margin_study_group_members')
     .select('user_id')
     .eq('group_id', groupId)
     .order('joined_at', { ascending: true })
     .limit(1);
+  if (nextErr) {
+    throw formatSupabaseError('Check remaining members failed', nextErr);
+  }
 
   const nextMember = (nextMembers ?? [])[0] as { user_id: string } | undefined;
   if (!nextMember) {
-    await sb.from('margin_study_groups').delete().eq('id', groupId);
+    const { error: grpDelErr } = await sb.from('margin_study_groups').delete().eq('id', groupId);
+    if (grpDelErr) {
+      throw formatSupabaseError('Remove empty study group failed', grpDelErr);
+    }
     return true;
   }
 
   if ((membership as { role: string }).role === 'admin') {
-    await sb
+    const { error: promoteErr } = await sb
       .from('margin_study_group_members')
       .update({ role: 'admin' })
       .eq('group_id', groupId)
       .eq('user_id', nextMember.user_id);
+    if (promoteErr) {
+      throw formatSupabaseError('Promote next group admin failed', promoteErr);
+    }
   }
 
-  await sb.from('margin_study_group_activity').insert({
+  const { error: actErr } = await sb.from('margin_study_group_activity').insert({
     id: `ga-${crypto.randomUUID()}`,
     group_id: groupId,
     user_id: user.id,
@@ -758,6 +854,9 @@ export async function sbLeaveSharedStudyGroup(user: DbUserRow, groupId: string):
     summary: 'Left the study circle',
     created_at: new Date().toISOString(),
   });
+  if (actErr) {
+    throw formatSupabaseError('Record leave activity failed', actErr);
+  }
 
   return true;
 }
@@ -769,14 +868,18 @@ export async function sbUpdateSharedGroupPrivacy(
 ): Promise<StudyGroup | null> {
   await ensureDemoBootstrapped();
   const sb = getClient();
-  const { data: existing } = await sb
+  const { data: existing, error: lookupErr } = await sb
     .from('margin_study_group_members')
     .select('share_status, share_duration')
     .eq('group_id', groupId)
     .eq('user_id', user.id)
     .maybeSingle();
 
+  if (lookupErr) {
+    throw formatSupabaseError('Lookup privacy settings failed', lookupErr);
+  }
   if (!existing) return null;
+
   const typedExisting = existing as { share_status: boolean; share_duration: boolean };
   const shareStatus = patch.shareStatus ?? typedExisting.share_status;
   const shareDuration = patch.shareDuration ?? typedExisting.share_duration;
@@ -785,7 +888,7 @@ export async function sbUpdateSharedGroupPrivacy(
   const telemetry = computeStudyTelemetry(hydrated);
   const nowIso = new Date().toISOString();
 
-  await sb
+  const { error: updateErr } = await sb
     .from('margin_study_group_members')
     .update({
       share_status: shareStatus,
@@ -799,11 +902,19 @@ export async function sbUpdateSharedGroupPrivacy(
     .eq('group_id', groupId)
     .eq('user_id', user.id);
 
-  const { data: groupRow } = await sb
+  if (updateErr) {
+    throw formatSupabaseError('Update group privacy failed', updateErr);
+  }
+
+  const { data: groupRow, error: grpErr } = await sb
     .from('margin_study_groups')
     .select('*')
     .eq('id', groupId)
-    .single();
+    .maybeSingle();
+  if (grpErr) {
+    throw formatSupabaseError('Load updated group failed', grpErr);
+  }
+  if (!groupRow) return null;
   return fetchGroupWithRelations(groupRow as SbStudyGroupRow, user.id);
 }
 
@@ -811,42 +922,60 @@ export async function sbRemoveSharedGroupMember(
   actingUser: DbUserRow,
   groupId: string,
   targetMemberId: string
-): Promise<{ ok: boolean; error?: string; group?: StudyGroup }> {
+): Promise<{
+  ok: boolean;
+  reason?: 'bad_request' | 'forbidden' | 'not_found';
+  error?: string;
+  group?: StudyGroup;
+}> {
   await ensureDemoBootstrapped();
   if (targetMemberId === actingUser.id) {
-    return { ok: false, error: 'Use Leave Circle to remove yourself from the group.' };
+    return {
+      ok: false,
+      reason: 'bad_request',
+      error: 'Use Leave Circle to remove yourself from the group.',
+    };
   }
 
   const sb = getClient();
-  const { data: actor } = await sb
+  const { data: actor, error: actorErr } = await sb
     .from('margin_study_group_members')
     .select('role')
     .eq('group_id', groupId)
     .eq('user_id', actingUser.id)
     .maybeSingle();
 
+  if (actorErr) {
+    throw formatSupabaseError('Check admin permissions failed', actorErr);
+  }
   if (!actor || (actor as { role: string }).role !== 'admin') {
-    return { ok: false, error: 'Only group admins can remove members.' };
+    return { ok: false, reason: 'forbidden', error: 'Only group admins can remove members.' };
   }
 
-  const { data: target } = await sb
+  const { data: target, error: targetErr } = await sb
     .from('margin_study_group_members')
     .select('display_name')
     .eq('group_id', groupId)
     .eq('user_id', targetMemberId)
     .maybeSingle();
 
+  if (targetErr) {
+    throw formatSupabaseError('Lookup target member failed', targetErr);
+  }
   if (!target) {
-    return { ok: false, error: 'Member not found in this group.' };
+    return { ok: false, reason: 'not_found', error: 'Member not found in this group.' };
   }
 
-  await sb
+  const { error: delErr } = await sb
     .from('margin_study_group_members')
     .delete()
     .eq('group_id', groupId)
     .eq('user_id', targetMemberId);
+  if (delErr) {
+    throw formatSupabaseError('Remove group member failed', delErr);
+  }
 
-  await sb.from('margin_study_group_activity').insert({
+  const { error: actErr } = await sb.from('margin_study_group_activity').insert({
     id: `ga-${crypto.randomUUID()}`,
     group_id: groupId,
     user_id: actingUser.id,
@@ -854,13 +983,25 @@ export async function sbRemoveSharedGroupMember(
     summary: `Removed ${(target as { display_name: string }).display_name} from the group`,
     created_at: new Date().toISOString(),
   });
+  if (actErr) {
+    throw formatSupabaseError('Record member removal activity failed', actErr);
+  }
 
-  const { data: groupRow } = await sb
+  const { data: groupRow, error: grpErr } = await sb
     .from('margin_study_groups')
     .select('*')
     .eq('id', groupId)
-    .single();
-  return { ok: true, group: await fetchGroupWithRelations(groupRow as SbStudyGroupRow, actingUser.id) };
+    .maybeSingle();
+  if (grpErr) {
+    throw formatSupabaseError('Load group after member removal failed', grpErr);
+  }
+  if (!groupRow) {
+    return { ok: false, reason: 'not_found', error: 'Study group not found.' };
+  }
+  return {
+    ok: true,
+    group: await fetchGroupWithRelations(groupRow as SbStudyGroupRow, actingUser.id),
+  };
 }
 
 export async function sbPostSharedGroupActivity(
@@ -876,15 +1017,18 @@ export async function sbPostSharedGroupActivity(
   const nowIso = new Date().toISOString();
 
   if (groupId) {
-    const { data: member } = await sb
+    const { data: member, error: memErr } = await sb
       .from('margin_study_group_members')
       .select('share_status')
       .eq('group_id', groupId)
       .eq('user_id', user.id)
       .maybeSingle();
+    if (memErr) {
+      throw formatSupabaseError('Check group membership failed', memErr);
+    }
     if (!member) return false;
 
-    await sb.from('margin_study_group_activity').insert({
+    const { error: insertErr } = await sb.from('margin_study_group_activity').insert({
       id: `ga-${crypto.randomUUID()}`,
       group_id: groupId,
       user_id: user.id,
@@ -892,13 +1036,19 @@ export async function sbPostSharedGroupActivity(
       summary: safeSummary,
       created_at: nowIso,
     });
+    if (insertErr) {
+      throw formatSupabaseError('Post group activity failed', insertErr);
+    }
     return true;
   }
 
-  const { data: joined } = await sb
+  const { data: joined, error: joinedErr } = await sb
     .from('margin_study_group_members')
     .select('group_id, share_status')
     .eq('user_id', user.id);
+  if (joinedErr) {
+    throw formatSupabaseError('Load user groups for activity failed', joinedErr);
+  }
 
   const rows = ((joined ?? []) as Array<{ group_id: string; share_status: boolean }>)
     .filter((r) => r.share_status)
@@ -912,7 +1062,10 @@ export async function sbPostSharedGroupActivity(
     }));
 
   if (rows.length > 0) {
-    await sb.from('margin_study_group_activity').insert(rows);
+    const { error: batchErr } = await sb.from('margin_study_group_activity').insert(rows);
+    if (batchErr) {
+      throw formatSupabaseError('Broadcast group activity failed', batchErr);
+    }
   }
   return true;
 }

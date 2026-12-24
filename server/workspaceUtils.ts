@@ -47,6 +47,13 @@ export function getMondayWeekDateKeys(referenceDate: Date = new Date()): Set<str
   return set;
 }
 
+export class DuplicateEmailError extends Error {
+  constructor(message = 'An account with that email already exists.') {
+    super(message);
+    this.name = 'DuplicateEmailError';
+  }
+}
+
 export function computeStudyTelemetry(state: WorkspaceState): {
   todayStudiedMinutes: number;
   weeklyStudiedMinutes: number;
@@ -59,10 +66,15 @@ export function computeStudyTelemetry(state: WorkspaceState): {
 
   let todaySeconds = 0;
   let weeklySeconds = 0;
-  for (const session of state.studySessions ?? []) {
+  for (const session of Array.isArray(state.studySessions) ? state.studySessions : []) {
+    if (!session || typeof session.startedAt !== 'string') continue;
+    const secs =
+      typeof session.durationSeconds === 'number' && Number.isFinite(session.durationSeconds)
+        ? Math.max(0, session.durationSeconds)
+        : 0;
     const dateKey = session.startedAt.slice(0, 10);
-    if (dateKey === todayISO) todaySeconds += session.durationSeconds;
-    if (weekSet.has(dateKey)) weeklySeconds += session.durationSeconds;
+    if (dateKey === todayISO) todaySeconds += secs;
+    if (weekSet.has(dateKey)) weeklySeconds += secs;
   }
 
   let currentStatus: 'Studying' | 'On break' | 'Offline' = 'Offline';
@@ -70,12 +82,111 @@ export function computeStudyTelemetry(state: WorkspaceState): {
     currentStatus = state.activeTimer.phase === 'break' ? 'On break' : 'Studying';
   }
 
-  const activeSubject = state.subjects?.find((s) => s.id === state.activeTimer?.subjectId);
+  const subjects = Array.isArray(state.subjects) ? state.subjects : [];
+  const activeSubject = subjects.find((s) => s && s.id === state.activeTimer?.subjectId);
   return {
     todayStudiedMinutes: Math.round(todaySeconds / 60),
     weeklyStudiedMinutes: Math.round(weeklySeconds / 60),
     currentStatus,
-    currentSubjectLabel: activeSubject?.name,
+    currentSubjectLabel:
+      typeof activeSubject?.name === 'string' ? activeSubject.name.slice(0, 120) : undefined,
+  };
+}
+
+export function sanitizeIncomingWorkspace(
+  user: DbUserRow,
+  incoming: WorkspaceState
+): {
+  safeProfile: {
+    name: string;
+    institution: string;
+    program: string;
+    semester: string;
+  };
+  blob: WorkspaceState;
+} {
+  const safeName =
+    (typeof incoming.profile?.name === 'string' ? incoming.profile.name : user.name)
+      .trim()
+      .slice(0, 120) || user.name;
+  const safeInstitution =
+    (typeof incoming.profile?.institution === 'string'
+      ? incoming.profile.institution
+      : user.institution
+    )
+      .trim()
+      .slice(0, 160) || user.institution;
+  const safeProgram =
+    (typeof incoming.profile?.program === 'string' ? incoming.profile.program : user.program)
+      .trim()
+      .slice(0, 160) || user.program;
+  const safeSemester =
+    (typeof incoming.profile?.semester === 'string' ? incoming.profile.semester : user.semester)
+      .trim()
+      .slice(0, 80) || user.semester;
+
+  const fallback = createStarterWorkspaceForUser({
+    id: user.id,
+    email: user.email,
+    name: safeName,
+    institution: safeInstitution,
+    program: safeProgram,
+    semester: safeSemester,
+    isDemoSignedIn: true,
+  });
+
+  const capArray = <T>(val: unknown, max: number, fb: T[]): T[] =>
+    Array.isArray(val) ? (val.slice(0, max) as T[]) : fb;
+
+  const blob: WorkspaceState = {
+    version:
+      typeof incoming.version === 'number' && Number.isFinite(incoming.version)
+        ? incoming.version
+        : fallback.version,
+    profile: {
+      id: user.id,
+      email: user.email,
+      name: safeName,
+      institution: safeInstitution,
+      program: safeProgram,
+      semester: safeSemester,
+      isDemoSignedIn: true,
+    },
+    preferences:
+      incoming.preferences && typeof incoming.preferences === 'object'
+        ? { ...fallback.preferences, ...incoming.preferences }
+        : fallback.preferences,
+    activeTimer:
+      incoming.activeTimer && typeof incoming.activeTimer === 'object'
+        ? { ...fallback.activeTimer, ...incoming.activeTimer }
+        : fallback.activeTimer,
+    subjects: capArray(incoming.subjects, 200, []),
+    chapters: capArray(incoming.chapters, 2000, []),
+    tasks: capArray(incoming.tasks, 2000, []),
+    timetableSessions: capArray(incoming.timetableSessions, 2000, []),
+    studySessions: capArray(incoming.studySessions, 5000, []),
+    exams: capArray(incoming.exams, 500, []),
+    studyGroups: [],
+    joinableDirectoryGroups: [],
+    savedResources: capArray(incoming.savedResources, 500, []),
+    recentResourceSearches: capArray(incoming.recentResourceSearches, 50, []),
+    recentlyOpenedResourceIds: capArray(incoming.recentlyOpenedResourceIds, 100, []),
+    recentlyOpenedResources: capArray(incoming.recentlyOpenedResources, 100, []),
+    restPassDates: capArray(incoming.restPassDates, 1000, []),
+    stampUnlockedAt:
+      incoming.stampUnlockedAt && typeof incoming.stampUnlockedAt === 'object'
+        ? incoming.stampUnlockedAt
+        : {},
+  };
+
+  return {
+    safeProfile: {
+      name: safeName,
+      institution: safeInstitution,
+      program: safeProgram,
+      semester: safeSemester,
+    },
+    blob,
   };
 }
 

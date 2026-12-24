@@ -19,7 +19,7 @@ import {
   SUBJECT_COLOR_MAP,
   timeToMinutes,
 } from '../../utils/marginUtils';
-import { Button } from '../ui/Primitives';
+import { AnimatedNumber, Button } from '../ui/Primitives';
 
 function getGreetingPrefix(now: Date): string {
   const hour = now.getHours();
@@ -105,6 +105,10 @@ export const DashboardView: React.FC = () => {
     setActiveNav('timer');
   };
 
+  const ringRadius = 25;
+  const ringCircumference = 2 * Math.PI * ringRadius;
+  const ringTicks = Array.from({ length: 12 }, (_, i) => i * 30);
+
   return (
     <div className="space-y-8">
       {/* Editorial Greeting & Quick Actions */}
@@ -113,7 +117,7 @@ export const DashboardView: React.FC = () => {
           <p className="font-mono-tabular text-xs text-[var(--text-muted)]">
             {dayLine} · {dateLine}
           </p>
-          <h1 className="mt-2 font-serif-editorial text-3xl sm:text-4xl tracking-tight text-[var(--text-primary)] leading-[1.15]">
+          <h1 className="mt-2 font-serif-editorial text-3xl sm:text-[2.5rem] tracking-[-0.02em] text-[var(--text-primary)] leading-[1.12]">
             {getGreetingPrefix(now)}, {firstName}.
           </h1>
           <p className="mt-2 text-sm text-[var(--text-secondary)] leading-relaxed">
@@ -161,77 +165,139 @@ export const DashboardView: React.FC = () => {
         </div>
       </section>
 
-      {/* Primary Two-Column Editorial Canvas */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        {/* Left Dominant Column (7/12): Daily Focus Instrument + Today's Timeline */}
-        <div className="lg:col-span-7 space-y-6">
-          {/* Refined Study-Time Instrument */}
-          <section className="rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-6">
-            <div className="flex items-center justify-between gap-4">
-              <h2 className="text-lg font-semibold tracking-tight text-[var(--text-primary)]">
-                Today&apos;s Study Goal
-              </h2>
-              <span className="font-mono-tabular text-xs text-[var(--text-muted)]">
-                {goalPercent}% of goal
+      {/* Unified Goal & Rhythm Top Band (Focal Instrument) */}
+      <section
+        className="animate-stagger-in rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-5 sm:p-6"
+        style={{ animationDelay: '30ms' }}
+      >
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6">
+          {/* Dial & Goal Label */}
+          <div className="flex items-center gap-4 shrink-0">
+            <div className="relative w-16 h-16 shrink-0">
+              <svg viewBox="0 0 64 64" className="w-full h-full" aria-hidden="true">
+                {ringTicks.map((deg) => (
+                  <line
+                    key={deg}
+                    x1="32"
+                    y1="2"
+                    x2="32"
+                    y2="5"
+                    stroke="var(--border-strong)"
+                    strokeWidth="1"
+                    transform={`rotate(${deg} 32 32)`}
+                  />
+                ))}
+                <circle
+                  cx="32"
+                  cy="32"
+                  r={ringRadius}
+                  fill="none"
+                  stroke="var(--bg-stone)"
+                  strokeWidth="3.5"
+                />
+                <circle
+                  cx="32"
+                  cy="32"
+                  r={ringRadius}
+                  fill="none"
+                  stroke="var(--accent-sage)"
+                  strokeWidth="3.5"
+                  strokeLinecap="round"
+                  strokeDasharray={ringCircumference}
+                  strokeDashoffset={ringCircumference * (1 - goalPercent / 100)}
+                  transform="rotate(-90 32 32)"
+                  className="transition-[stroke-dashoffset] duration-700 ease-[cubic-bezier(0.16,1,0.3,1)]"
+                />
+              </svg>
+              <span className="absolute inset-0 flex items-center justify-center font-mono-tabular text-xs font-medium text-[var(--text-primary)]">
+                <AnimatedNumber value={goalPercent} formatter={(v) => `${v}%`} />
               </span>
             </div>
 
-            <div className="mt-5 grid grid-cols-3 gap-4 border-y border-[var(--border-hairline)] py-4">
-              <div>
-                <p className="text-xs text-[var(--text-muted)]">Completed Today</p>
-                <p className="mt-1 font-mono-tabular text-2xl font-medium text-[var(--text-primary)]">
-                  {formatDurationMinutes(completedTodayMinutes)}
-                </p>
-              </div>
-              <div>
-                <p className="text-xs text-[var(--text-muted)]">Daily Goal</p>
-                <p className="mt-1 font-mono-tabular text-2xl font-medium text-[var(--text-secondary)]">
-                  {formatDurationMinutes(goalMinutes)}
-                </p>
-              </div>
-              <div>
-                <p className="text-xs text-[var(--text-muted)]">Remaining</p>
-                <p className="mt-1 font-mono-tabular text-2xl font-medium text-[var(--accent-sage-deep)]">
-                  {remainingMinutes === 0 ? 'Goal met' : formatDurationMinutes(remainingMinutes)}
-                </p>
-              </div>
-            </div>
-
-            <div className="mt-4 space-y-3">
-              <div className="h-2 w-full rounded-full bg-[var(--bg-stone)] overflow-hidden">
-                <div
-                  className="h-full rounded-full bg-[#8B9B83] dark:bg-[#849E92] transition-[width] duration-300"
-                  style={{ width: `${goalPercent}%` }}
-                />
-              </div>
-
-              <div className="flex items-center justify-between gap-2 text-xs text-[var(--text-muted)]">
-                <span className="font-mono-tabular">
-                  {rewardsSnapshot.streaks.currentStreak}d streak ·{' '}
-                  {rewardsSnapshot.xp.currentRank.name} ({rewardsSnapshot.xp.total.toLocaleString()} XP)
-                </span>
-                <button
-                  type="button"
-                  onClick={() => setActiveNav('rewards')}
-                  className="inline-flex items-center gap-1 font-medium text-[var(--accent-sage-deep)] hover:underline cursor-pointer shrink-0"
-                >
-                  <span>Merits</span>
-                  <ArrowRight className="w-3 h-3" />
-                </button>
-              </div>
-            </div>
-          </section>
-
-          {/* Today's Scheduled Study Timeline */}
-          <section className="rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-6">
-            <div className="flex items-center justify-between gap-4 pb-4 border-b border-[var(--border-hairline)]">
-              <h2 className="text-lg font-semibold tracking-tight text-[var(--text-primary)]">
-                Today&apos;s Schedule
+            <div>
+              <h2 className="font-serif-editorial text-xl tracking-tight text-[var(--text-primary)]">
+                Today&apos;s Study Goal
               </h2>
+              <p className="font-mono-tabular text-xs text-[var(--text-muted)] mt-0.5">
+                {goalPercent >= 100 ? 'Target reached' : `${goalPercent}% complete`}
+              </p>
+            </div>
+          </div>
+
+          {/* Hairline-divided metrics */}
+          <dl className="flex-1 grid grid-cols-3 gap-4 sm:gap-0 sm:divide-x divide-[var(--border-hairline)] lg:max-w-xl">
+            <div className="sm:px-5 lg:first:pl-0">
+              <dt className="text-xs text-[var(--text-muted)]">Completed</dt>
+              <dd className="mt-1 font-mono-tabular text-xl sm:text-2xl text-[var(--text-primary)]">
+                <AnimatedNumber value={completedTodayMinutes} formatter={formatDurationMinutes} />
+              </dd>
+            </div>
+            <div className="sm:px-5">
+              <dt className="text-xs text-[var(--text-muted)]">Daily Goal</dt>
+              <dd className="mt-1 font-mono-tabular text-xl sm:text-2xl text-[var(--text-secondary)]">
+                <AnimatedNumber value={goalMinutes} formatter={formatDurationMinutes} />
+              </dd>
+            </div>
+            <div className="sm:px-5 lg:last:pr-0">
+              <dt className="text-xs text-[var(--text-muted)]">Remaining</dt>
+              <dd className="mt-1 font-mono-tabular text-xl sm:text-2xl text-[var(--accent-sage-deep)]">
+                {remainingMinutes === 0 ? (
+                  'Goal met'
+                ) : (
+                  <AnimatedNumber value={remainingMinutes} formatter={formatDurationMinutes} />
+                )}
+              </dd>
+            </div>
+          </dl>
+        </div>
+
+        <div className="mt-5 pt-4 border-t border-[var(--border-hairline)] space-y-3">
+          <div className="h-1.5 w-full rounded-full bg-[var(--bg-stone)] overflow-hidden">
+            <div
+              className="h-full rounded-full bg-[var(--accent-sage)] transition-[width] duration-700 ease-[cubic-bezier(0.16,1,0.3,1)]"
+              style={{ width: `${goalPercent}%` }}
+            />
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--text-muted)]">
+            <span className="font-mono-tabular">
+              {rewardsSnapshot.streaks.currentStreak}d streak ·{' '}
+              {rewardsSnapshot.xp.currentRank.name} ({rewardsSnapshot.xp.total.toLocaleString()} XP)
+            </span>
+            <button
+              type="button"
+              onClick={() => setActiveNav('rewards')}
+              className="inline-flex items-center gap-1 font-medium text-[var(--accent-sage-deep)] hover:underline underline-offset-4 cursor-pointer shrink-0"
+            >
+              <span>Merits</span>
+              <ArrowRight className="w-3 h-3" />
+            </button>
+          </div>
+        </div>
+      </section>
+
+      {/* Primary Two-Column Asymmetric Folio Layout */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+        {/* Left Dominant Column (7/12): Interactive Schedule & Tasks Panels */}
+        <div className="lg:col-span-7 space-y-6">
+          {/* Today's Scheduled Study Timeline */}
+          <section
+            className="animate-stagger-in rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-5 sm:p-6"
+            style={{ animationDelay: '80ms' }}
+          >
+            <div className="flex items-center justify-between gap-4 pb-4 border-b border-[var(--border-hairline)]">
+              <div className="flex items-baseline gap-3">
+                <h2 className="font-serif-editorial text-xl tracking-tight text-[var(--text-primary)]">
+                  Today&apos;s Schedule
+                </h2>
+                <span className="font-mono-tabular text-xs text-[var(--text-muted)]">
+                  {todaysSchedule.length} {todaysSchedule.length === 1 ? 'block' : 'blocks'}
+                </span>
+              </div>
               <button
                 type="button"
                 onClick={() => setActiveNav('timetable')}
-                className="inline-flex items-center gap-1 text-xs font-medium text-[var(--accent-sage-deep)] hover:underline cursor-pointer"
+                className="inline-flex items-center gap-1 text-xs font-medium text-[var(--accent-sage-deep)] hover:underline underline-offset-4 cursor-pointer whitespace-nowrap shrink-0"
               >
                 <span>Open Timetable</span>
                 <ArrowRight className="w-3.5 h-3.5" />
@@ -313,10 +379,10 @@ export const DashboardView: React.FC = () => {
                           aria-label={
                             item.completed ? 'Mark session planned' : 'Mark session completed'
                           }
-                          className={`px-2.5 py-1 rounded text-xs border transition-colors shrink-0 cursor-pointer ${
+                          className={`min-h-[36px] px-3 py-1 rounded-md text-xs border transition-colors shrink-0 cursor-pointer whitespace-nowrap ${
                             item.completed
                               ? 'border-[var(--accent-sage)] bg-[var(--accent-sage-soft)] text-[var(--accent-sage-deep)]'
-                              : 'border-[var(--border-strong)] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]'
+                              : 'border-[var(--border-strong)] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]'
                           }`}
                         >
                           {item.completed ? 'Done' : 'Mark Done'}
@@ -330,10 +396,13 @@ export const DashboardView: React.FC = () => {
           </section>
 
           {/* Task Overview */}
-          <section className="rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-6">
+          <section
+            className="animate-stagger-in rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-5 sm:p-6"
+            style={{ animationDelay: '130ms' }}
+          >
             <div className="flex items-center justify-between gap-4 pb-4 border-b border-[var(--border-hairline)]">
               <div className="flex items-baseline gap-3">
-                <h2 className="text-lg font-semibold tracking-tight text-[var(--text-primary)]">
+                <h2 className="font-serif-editorial text-xl tracking-tight text-[var(--text-primary)]">
                   Tasks Overview
                 </h2>
                 <span className="font-mono-tabular text-xs text-[var(--text-muted)]">
@@ -344,7 +413,7 @@ export const DashboardView: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setActiveNav('tasks')}
-                className="inline-flex items-center gap-1 text-xs font-medium text-[var(--accent-sage-deep)] hover:underline cursor-pointer"
+                className="inline-flex items-center gap-1 text-xs font-medium text-[var(--accent-sage-deep)] hover:underline underline-offset-4 cursor-pointer whitespace-nowrap shrink-0"
               >
                 <span>All Tasks</span>
                 <ArrowRight className="w-3.5 h-3.5" />
@@ -374,18 +443,20 @@ export const DashboardView: React.FC = () => {
                   return (
                     <div
                       key={task.id}
-                      className="py-3 flex items-start justify-between gap-3"
+                      className="py-2.5 flex items-center justify-between gap-3"
                     >
-                      <div className="flex items-start gap-3 min-w-0">
+                      <div className="flex items-center gap-1 min-w-0">
                         <button
                           type="button"
                           onClick={() => toggleTaskCompletion(task.id)}
                           aria-label={`Mark "${task.title}" as completed`}
-                          className="mt-0.5 w-4 h-4 rounded border border-[var(--border-strong)] hover:border-[var(--accent-sage)] flex items-center justify-center shrink-0 cursor-pointer"
+                          className="-ml-2 min-w-[40px] min-h-[40px] inline-flex items-center justify-center rounded-md hover:bg-[var(--bg-hover)]/60 shrink-0 cursor-pointer group"
                         >
-                          {task.status === 'completed' && <Check className="w-3 h-3" />}
+                          <span className="w-[18px] h-[18px] rounded border border-[var(--border-strong)] group-hover:border-[var(--accent-sage)] flex items-center justify-center transition-colors">
+                            {task.status === 'completed' && <Check className="w-3 h-3" />}
+                          </span>
                         </button>
-                        <div className="min-w-0">
+                        <div className="min-w-0 py-1">
                           <p className="text-sm text-[var(--text-primary)] truncate">
                             {task.title}
                           </p>
@@ -394,7 +465,7 @@ export const DashboardView: React.FC = () => {
                             <span
                               className={
                                 isOverdue
-                                  ? 'text-[#9F624D] dark:text-[#D9A796] font-medium'
+                                  ? 'text-[var(--status-danger)] font-medium'
                                   : ''
                               }
                             >
@@ -417,18 +488,18 @@ export const DashboardView: React.FC = () => {
           </section>
         </div>
 
-        {/* Right Editorial Column (5/12): Upcoming Exams, Subject Syllabus Progress, Recent Activity */}
-        <div className="lg:col-span-5 space-y-6">
+        {/* Right Open-Canvas Hairline Rail (5/12): Directly on paper/botanical canvas */}
+        <div className="lg:col-span-5 space-y-8 lg:pl-2">
           {/* Upcoming Examinations */}
-          <section className="rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-6">
-            <div className="flex items-center justify-between gap-4 pb-4 border-b border-[var(--border-hairline)]">
-              <h2 className="text-lg font-semibold tracking-tight text-[var(--text-primary)]">
+          <section className="animate-stagger-in" style={{ animationDelay: '100ms' }}>
+            <div className="flex items-center justify-between gap-4 pb-3 border-b border-[var(--border-strong)]/60">
+              <h2 className="font-serif-editorial text-xl tracking-tight text-[var(--text-primary)]">
                 Upcoming Examinations
               </h2>
               <button
                 type="button"
                 onClick={() => setActiveNav('exams')}
-                className="inline-flex items-center gap-1 text-xs font-medium text-[var(--accent-sage-deep)] hover:underline cursor-pointer"
+                className="inline-flex items-center gap-1 text-xs font-medium text-[var(--accent-sage-deep)] hover:underline underline-offset-4 cursor-pointer whitespace-nowrap shrink-0"
               >
                 <span>Manage</span>
                 <ArrowRight className="w-3.5 h-3.5" />
@@ -436,14 +507,23 @@ export const DashboardView: React.FC = () => {
             </div>
 
             {upcomingExams.length === 0 ? (
-              <p className="py-6 text-sm text-[var(--text-secondary)]">
+              <p className="py-5 text-sm text-[var(--text-secondary)]">
                 No upcoming examinations scheduled.
               </p>
             ) : (
               <div className="divide-y divide-[var(--border-hairline)]">
+                {state.preferences.notifyExamReminders &&
+                  upcomingExams.some((e) => daysUntilDate(e.date) <= 5) && (
+                    <div className="py-2.5 text-xs text-[var(--status-danger)] font-medium">
+                      {upcomingExams.filter((e) => daysUntilDate(e.date) <= 5).length === 1
+                        ? '1 examination is within 5 days.'
+                        : `${upcomingExams.filter((e) => daysUntilDate(e.date) <= 5).length} examinations are within 5 days.`}
+                    </div>
+                  )}
                 {upcomingExams.map((exam) => {
                   const subj = state.subjects.find((s) => s.id === exam.subjectId);
                   const daysLeft = daysUntilDate(exam.date);
+                  const highlightSoon = state.preferences.notifyExamReminders && daysLeft <= 5;
                   return (
                     <div key={exam.id} className="py-3.5 space-y-2">
                       <div className="flex items-start justify-between gap-3">
@@ -457,8 +537,8 @@ export const DashboardView: React.FC = () => {
                         </div>
                         <span
                           className={`font-mono-tabular text-xs shrink-0 ${
-                            daysLeft <= 5
-                              ? 'text-[#9F624D] dark:text-[#D9A796] font-medium'
+                            highlightSoon
+                              ? 'text-[var(--status-danger)] font-medium'
                               : 'text-[var(--text-secondary)]'
                           }`}
                         >
@@ -470,9 +550,9 @@ export const DashboardView: React.FC = () => {
                         </span>
                       </div>
                       <div className="flex items-center gap-3">
-                        <div className="flex-1 h-1.5 rounded-full bg-[var(--bg-stone)] overflow-hidden">
+                        <div className="flex-1 h-1 rounded-full bg-[var(--bg-stone)] overflow-hidden">
                           <div
-                            className="h-full rounded-full bg-[#8B9B83] dark:bg-[#849E92]"
+                            className="h-full rounded-full bg-[var(--accent-sage)]"
                             style={{ width: `${exam.preparationProgress}%` }}
                           />
                         </div>
@@ -488,15 +568,15 @@ export const DashboardView: React.FC = () => {
           </section>
 
           {/* Subject Syllabus Progress */}
-          <section className="rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-6">
-            <div className="flex items-center justify-between gap-4 pb-4 border-b border-[var(--border-hairline)]">
-              <h2 className="text-lg font-semibold tracking-tight text-[var(--text-primary)]">
+          <section className="animate-stagger-in" style={{ animationDelay: '150ms' }}>
+            <div className="flex items-center justify-between gap-4 pb-3 border-b border-[var(--border-strong)]/60">
+              <h2 className="font-serif-editorial text-xl tracking-tight text-[var(--text-primary)]">
                 Syllabus Progress
               </h2>
               <button
                 type="button"
                 onClick={() => setActiveNav('subjects')}
-                className="inline-flex items-center gap-1 text-xs font-medium text-[var(--accent-sage-deep)] hover:underline cursor-pointer"
+                className="inline-flex items-center gap-1 text-xs font-medium text-[var(--accent-sage-deep)] hover:underline underline-offset-4 cursor-pointer whitespace-nowrap shrink-0"
               >
                 <span>Subjects</span>
                 <ArrowRight className="w-3.5 h-3.5" />
@@ -504,7 +584,7 @@ export const DashboardView: React.FC = () => {
             </div>
 
             {state.subjects.length === 0 ? (
-              <p className="py-6 text-sm text-[var(--text-secondary)]">
+              <p className="py-5 text-sm text-[var(--text-secondary)]">
                 Add your first subject to track chapter coverage.
               </p>
             ) : (
@@ -527,14 +607,14 @@ export const DashboardView: React.FC = () => {
                             setSelectedSubjectId(subject.id);
                             setActiveNav('subjects');
                           }}
-                          className="flex items-center gap-2 text-left text-sm text-[var(--text-primary)] hover:underline min-w-0 cursor-pointer"
+                          className="flex items-center gap-2 text-left text-sm text-[var(--text-primary)] hover:underline underline-offset-4 min-w-0 cursor-pointer"
                         >
                           <span
                             className={`w-2 h-2 rounded-full shrink-0 ${colorInfo.dotClass}`}
                           />
                           <span className="truncate">{subject.name}</span>
                         </button>
-                        <div className="flex items-center gap-2 shrink-0">
+                        <div className="flex items-center gap-1.5 shrink-0">
                           <span className="font-mono-tabular text-xs text-[var(--text-muted)]">
                             {completedCount}/{chapters.length}
                           </span>
@@ -542,13 +622,13 @@ export const DashboardView: React.FC = () => {
                             type="button"
                             onClick={() => startTimerForSubject(subject.id)}
                             aria-label={`Start timer for ${subject.name}`}
-                            className="p-1 rounded text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] cursor-pointer"
+                            className="min-w-[32px] min-h-[32px] inline-flex items-center justify-center rounded-md text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] cursor-pointer"
                           >
                             <Play className="w-3 h-3" />
                           </button>
                         </div>
                       </div>
-                      <div className="h-1.5 w-full rounded-full bg-[var(--bg-stone)] overflow-hidden">
+                      <div className="h-1 w-full rounded-full bg-[var(--bg-stone)] overflow-hidden">
                         <div
                           className={`h-full rounded-full ${colorInfo.dotClass}`}
                           style={{ width: `${pct}%` }}
@@ -562,15 +642,15 @@ export const DashboardView: React.FC = () => {
           </section>
 
           {/* Recent Study Activity */}
-          <section className="rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-6">
-            <div className="flex items-center justify-between gap-4 pb-4 border-b border-[var(--border-hairline)]">
-              <h2 className="text-lg font-semibold tracking-tight text-[var(--text-primary)]">
+          <section className="animate-stagger-in" style={{ animationDelay: '200ms' }}>
+            <div className="flex items-center justify-between gap-4 pb-3 border-b border-[var(--border-strong)]/60">
+              <h2 className="font-serif-editorial text-xl tracking-tight text-[var(--text-primary)]">
                 Recent Study Activity
               </h2>
               <button
                 type="button"
                 onClick={() => setActiveNav('progress')}
-                className="inline-flex items-center gap-1 text-xs font-medium text-[var(--accent-sage-deep)] hover:underline cursor-pointer"
+                className="inline-flex items-center gap-1 text-xs font-medium text-[var(--accent-sage-deep)] hover:underline underline-offset-4 cursor-pointer whitespace-nowrap shrink-0"
               >
                 <span>Analytics</span>
                 <ArrowRight className="w-3.5 h-3.5" />
@@ -578,7 +658,7 @@ export const DashboardView: React.FC = () => {
             </div>
 
             {recentSessions.length === 0 ? (
-              <p className="py-6 text-sm text-[var(--text-secondary)]">
+              <p className="py-5 text-sm text-[var(--text-secondary)]">
                 No study sessions recorded yet.
               </p>
             ) : (

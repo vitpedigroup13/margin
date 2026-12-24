@@ -21,7 +21,7 @@ import {
   timeToMinutes,
 } from '../../utils/marginUtils';
 import { TimetableSessionModal } from '../modals/QuickActionModals';
-import { Button, ConfirmDialog, EmptyState } from '../ui/Primitives';
+import { Button, ConfirmDialog, EmptyState, PageHeader } from '../ui/Primitives';
 
 type TimetableViewMode = 'daily' | 'weekly' | 'monthly';
 
@@ -116,62 +116,43 @@ export const TimetableView: React.FC = () => {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4 pb-5 border-b border-[var(--border-hairline)]">
-        <h1 className="font-serif-editorial text-3xl text-[var(--text-primary)]">
-          Timetable
-        </h1>
-
-        <Button
-          type="button"
-          variant="primary"
-          size="sm"
-          onClick={() => {
-            setEditingSession(null);
-            setModalOpen(true);
-          }}
-        >
-          <Plus className="w-3.5 h-3.5" />
-          <span>Add Session</span>
-        </Button>
-      </div>
+      <PageHeader
+        eyebrow={monthHeaderLabel}
+        title="Timetable"
+        actions={
+          <Button
+            type="button"
+            variant="primary"
+            size="sm"
+            onClick={() => {
+              setEditingSession(null);
+              setModalOpen(true);
+            }}
+          >
+            <Plus className="w-3.5 h-3.5" />
+            <span>Add Session</span>
+          </Button>
+        }
+      />
 
       {/* Controls Bar */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div className="flex items-center gap-2">
           <div className="inline-flex items-center p-1 rounded-md bg-[var(--bg-stone)]">
-            <button
-              type="button"
-              onClick={() => setViewMode('daily')}
-              className={`px-3 py-1.5 rounded text-xs font-medium cursor-pointer ${
-                viewMode === 'daily'
-                  ? 'bg-[var(--bg-surface)] text-[var(--text-primary)]'
-                  : 'text-[var(--text-secondary)]'
-              }`}
-            >
-              Daily
-            </button>
-            <button
-              type="button"
-              onClick={() => setViewMode('weekly')}
-              className={`px-3 py-1.5 rounded text-xs font-medium cursor-pointer ${
-                viewMode === 'weekly'
-                  ? 'bg-[var(--bg-surface)] text-[var(--text-primary)]'
-                  : 'text-[var(--text-secondary)]'
-              }`}
-            >
-              Weekly
-            </button>
-            <button
-              type="button"
-              onClick={() => setViewMode('monthly')}
-              className={`px-3 py-1.5 rounded text-xs font-medium cursor-pointer ${
-                viewMode === 'monthly'
-                  ? 'bg-[var(--bg-surface)] text-[var(--text-primary)]'
-                  : 'text-[var(--text-secondary)]'
-              }`}
-            >
-              Monthly
-            </button>
+            {(['daily', 'weekly', 'monthly'] as TimetableViewMode[]).map((mode) => (
+              <button
+                key={mode}
+                type="button"
+                onClick={() => setViewMode(mode)}
+                className={`px-3 py-1.5 min-h-[34px] rounded border text-xs font-medium capitalize cursor-pointer ${
+                  viewMode === mode
+                    ? 'bg-[var(--bg-surface)] border-[var(--border-hairline)] text-[var(--text-primary)]'
+                    : 'border-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                }`}
+              >
+                {mode}
+              </button>
+            ))}
           </div>
 
           <Button type="button" variant="secondary" size="sm" onClick={() => setSelectedDate(todayISO)}>
@@ -194,7 +175,7 @@ export const TimetableView: React.FC = () => {
                   ? 'Previous week'
                   : 'Previous day'
             }
-            className="p-2 rounded-md border border-[var(--border-hairline)] bg-[var(--bg-surface)] hover:bg-[var(--bg-hover)] cursor-pointer"
+            className="min-w-[36px] min-h-[36px] inline-flex items-center justify-center rounded-md border border-[var(--border-hairline)] bg-[var(--bg-surface)] hover:bg-[var(--bg-hover)] cursor-pointer"
           >
             <ChevronLeft className="w-4 h-4" />
           </button>
@@ -219,7 +200,7 @@ export const TimetableView: React.FC = () => {
                   ? 'Next week'
                   : 'Next day'
             }
-            className="p-2 rounded-md border border-[var(--border-hairline)] bg-[var(--bg-surface)] hover:bg-[var(--bg-hover)] cursor-pointer"
+            className="min-w-[36px] min-h-[36px] inline-flex items-center justify-center rounded-md border border-[var(--border-hairline)] bg-[var(--bg-surface)] hover:bg-[var(--bg-hover)] cursor-pointer"
           >
             <ChevronRight className="w-4 h-4" />
           </button>
@@ -227,8 +208,8 @@ export const TimetableView: React.FC = () => {
       </div>
 
       {conflictingIds.size > 0 && (
-        <div className="flex items-center gap-2.5 rounded-md border border-[#D5A18E] bg-[#D5A18E]/15 dark:border-[#C58F7C]/50 dark:bg-[#C58F7C]/15 px-4 py-2.5 text-xs text-[var(--text-primary)]">
-          <AlertTriangle className="w-4 h-4 text-[#9F624D] dark:text-[#D9A796] shrink-0" />
+        <div className="flex items-center gap-2.5 rounded-md border border-[var(--status-danger)]/45 bg-[var(--status-danger-soft)] px-4 py-2.5 text-xs text-[var(--text-primary)]">
+          <AlertTriangle className="w-4 h-4 text-[var(--status-danger)] shrink-0" />
           <span>
             {conflictingIds.size} scheduled {conflictingIds.size === 1 ? 'block overlaps' : 'blocks overlap'} with another session or unavailable block. Edit a highlighted item to resolve.
           </span>
@@ -259,8 +240,8 @@ export const TimetableView: React.FC = () => {
                   className="absolute left-14 right-0 z-20 flex items-center pointer-events-none"
                   style={{ top: nowOffsetPx }}
                 >
-                  <span className="w-2 h-2 rounded-full bg-[#9F624D] dark:bg-[#D9A796] -ml-1" />
-                  <div className="flex-1 h-px bg-[#9F624D] dark:bg-[#D9A796]" />
+                  <span className="w-2 h-2 rounded-full bg-[var(--status-danger)] -ml-1" />
+                  <div className="flex-1 h-px bg-[var(--status-danger)]" />
                 </div>
               )}
 
@@ -292,7 +273,7 @@ export const TimetableView: React.FC = () => {
                       isHighlighted
                         ? 'ring-2 ring-[var(--accent-sage-deep)]'
                         : hasConflict
-                          ? 'ring-1 ring-[#9F624D] dark:ring-[#D9A796]'
+                          ? 'ring-1 ring-[var(--status-danger)]'
                           : ''
                     }`}
                   >
@@ -333,8 +314,8 @@ export const TimetableView: React.FC = () => {
             </div>
           </div>
 
-          <aside className="lg:col-span-4 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-5 space-y-4">
-            <h2 className="text-lg font-semibold tracking-tight text-[var(--text-primary)]">
+          <aside className="lg:col-span-4 space-y-4">
+            <h2 className="font-serif-editorial text-xl font-medium text-[var(--text-primary)] pb-3 border-b border-[var(--border-hairline)]">
               Blocks on {formatDisplayDate(selectedDate)}
             </h2>
             {dailySessions.length === 0 ? (
@@ -361,14 +342,14 @@ export const TimetableView: React.FC = () => {
                           <button
                             type="button"
                             onClick={() => toggleTimetableCompleted(session.id)}
-                            className={`p-1 rounded border text-xs cursor-pointer ${
+                            className={`min-w-[32px] min-h-[32px] inline-flex items-center justify-center rounded border text-xs cursor-pointer ${
                               session.completed
-                                ? 'bg-[#8B9B83] border-[#8B9B83] text-white dark:bg-[#849E92] dark:text-[#121513]'
-                                : 'border-[var(--border-strong)] text-[var(--text-muted)]'
+                                ? 'bg-[var(--accent-sage)] border-[var(--accent-sage)] text-white dark:text-[#121513]'
+                                : 'border-[var(--border-strong)] text-[var(--text-muted)] hover:border-[var(--accent-sage)]'
                             }`}
                             aria-label="Toggle completed"
                           >
-                            <Check className="w-3 h-3" />
+                            <Check className="w-3.5 h-3.5" />
                           </button>
                         )}
                       </div>
@@ -450,7 +431,7 @@ export const TimetableView: React.FC = () => {
                               isHighlighted
                                 ? 'ring-2 ring-[var(--accent-sage-deep)]'
                                 : hasConflict
-                                  ? 'ring-1 ring-[#9F624D] dark:ring-[#D9A796]'
+                                  ? 'ring-1 ring-[var(--status-danger)]'
                                   : ''
                             }`}
                           >
@@ -504,7 +485,7 @@ export const TimetableView: React.FC = () => {
                             </p>
 
                             {hasConflict && (
-                              <p className="text-[10px] font-medium text-[#9F624D] dark:text-[#D9A796]">
+                              <p className="text-[10px] font-medium text-[var(--status-danger)]">
                                 Overlaps another block
                               </p>
                             )}
@@ -565,7 +546,7 @@ export const TimetableView: React.FC = () => {
                         <span
                           className={`font-mono-tabular text-xs font-medium px-1.5 py-0.5 rounded ${
                             isToday
-                              ? 'bg-[#8B9B83] text-white dark:bg-[#849E92] dark:text-[#121513]'
+                              ? 'bg-[var(--accent-sage)] text-white dark:text-[#121513]'
                               : cell.inCurrentMonth
                                 ? 'text-[var(--text-primary)]'
                                 : 'text-[var(--text-muted)]'
@@ -595,7 +576,7 @@ export const TimetableView: React.FC = () => {
                                   : colorInfo
                                     ? `${colorInfo.bgClass} ${colorInfo.borderClass} text-[var(--text-primary)]`
                                     : 'bg-[var(--bg-stone)] border-[var(--border-hairline)] text-[var(--text-primary)]'
-                              } ${hasConflict ? 'ring-1 ring-[#9F624D] dark:ring-[#D9A796]' : ''} ${
+                              } ${hasConflict ? 'ring-1 ring-[var(--status-danger)]' : ''} ${
                                 session.completed ? 'line-through opacity-70' : ''
                               }`}
                             >
@@ -619,15 +600,15 @@ export const TimetableView: React.FC = () => {
             </div>
           </div>
 
-          <aside className="lg:col-span-4 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-5 space-y-4">
-            <div className="flex items-center justify-between gap-2">
-              <h2 className="text-lg font-semibold tracking-tight text-[var(--text-primary)]">
+          <aside className="lg:col-span-4 space-y-4">
+            <div className="flex items-center justify-between gap-2 pb-3 border-b border-[var(--border-hairline)]">
+              <h2 className="font-serif-editorial text-xl font-medium text-[var(--text-primary)]">
                 Blocks on {formatDisplayDate(selectedDate)}
               </h2>
               <button
                 type="button"
                 onClick={() => setViewMode('daily')}
-                className="text-xs font-medium text-[var(--accent-sage-deep)] hover:underline cursor-pointer shrink-0"
+                className="text-xs font-medium text-[var(--accent-sage-deep)] hover:underline cursor-pointer shrink-0 min-h-[32px]"
               >
                 Open Day
               </button>
@@ -672,19 +653,19 @@ export const TimetableView: React.FC = () => {
                           {hasConflict ? 'Conflict · ' : ''}
                           {session.title}
                         </p>
-                        <div className="flex items-center gap-1 shrink-0">
+                        <div className="flex items-center gap-0.5 shrink-0">
                           {!session.isUnavailableBlock && (
                             <button
                               type="button"
                               onClick={() => toggleTimetableCompleted(session.id)}
-                              className={`p-1 rounded border text-xs cursor-pointer ${
+                              className={`min-w-[34px] min-h-[34px] inline-flex items-center justify-center rounded border text-xs cursor-pointer ${
                                 session.completed
-                                  ? 'bg-[#8B9B83] border-[#8B9B83] text-white dark:bg-[#849E92] dark:text-[#121513]'
-                                  : 'border-[var(--border-strong)] text-[var(--text-muted)]'
+                                  ? 'bg-[var(--accent-sage)] border-[var(--accent-sage)] text-white dark:text-[#121513]'
+                                  : 'border-[var(--border-strong)] text-[var(--text-muted)] hover:border-[var(--accent-sage)]'
                               }`}
                               aria-label="Toggle completed"
                             >
-                              <Check className="w-3 h-3" />
+                              <Check className="w-3.5 h-3.5" />
                             </button>
                           )}
                           <button
@@ -694,17 +675,17 @@ export const TimetableView: React.FC = () => {
                               setModalOpen(true);
                             }}
                             aria-label={`Edit ${session.title}`}
-                            className="p-1 rounded hover:bg-[var(--bg-hover)] text-[var(--text-secondary)] cursor-pointer"
+                            className="min-w-[34px] min-h-[34px] inline-flex items-center justify-center rounded hover:bg-[var(--bg-hover)] text-[var(--text-secondary)] cursor-pointer"
                           >
-                            <Edit3 className="w-3 h-3" />
+                            <Edit3 className="w-3.5 h-3.5" />
                           </button>
                           <button
                             type="button"
                             onClick={() => setConfirmDelete(session)}
                             aria-label={`Delete ${session.title}`}
-                            className="p-1 rounded hover:bg-[var(--bg-hover)] text-[var(--text-secondary)] cursor-pointer"
+                            className="min-w-[34px] min-h-[34px] inline-flex items-center justify-center rounded hover:bg-[var(--bg-hover)] text-[var(--text-secondary)] hover:text-[var(--status-danger)] cursor-pointer"
                           >
-                            <Trash2 className="w-3 h-3" />
+                            <Trash2 className="w-3.5 h-3.5" />
                           </button>
                         </div>
                       </div>

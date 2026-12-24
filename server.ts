@@ -6,13 +6,22 @@ import http from 'http';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import type { WorkspaceState } from './src/types/margin.ts';
-import { hashPassword, signAuthToken, verifyAuthToken, verifyPassword } from './server/auth.ts';
 import {
+  hashPassword,
+  revokeAuthToken,
+  SESSION_COOKIE_NAME,
+  SESSION_TTL_SECONDS,
+  signAuthToken,
+  verifyAuthToken,
+  verifyPassword,
+} from './server/auth.ts';
+import {
+  checkDatabaseHealth,
   createSharedStudyGroup,
   createUserAccount,
+  DuplicateEmailError,
   findUserByEmail,
   findUserById,
-  getDatabaseEngine,
   getUserStudyGroups,
   hydrateWorkspaceForUser,
   joinSharedStudyGroupByCode,
@@ -66,12 +75,35 @@ interface GroundingSource {
 const BROWSER_UA =
   'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/536.36';
 
+function isPrivateOrLocalHostname(hostname: string): boolean {
+  const host = hostname.toLowerCase().replace(/^\[|\]$/g, '');
+  if (
+    host === 'localhost' ||
+    host.endsWith('.localhost') ||
+    host === '::1' ||
+    host === '0.0.0.0' ||
+    host.startsWith('127.') ||
+    host.startsWith('10.') ||
+    host.startsWith('192.168.') ||
+    host.startsWith('169.254.')
+  ) {
+    return true;
+  }
+  const match172 = host.match(/^172\.(\d{1,3})\./);
+  if (match172) {
+    const secondOctet = Number(match172[1]);
+    if (secondOctet >= 16 && secondOctet <= 31) return true;
+  }
+  return false;
+}
+
 function isValidHttpUrl(value: unknown): value is string {
   if (typeof value !== 'string') return false;
   try {
     const parsed = new URL(value.trim());
     if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return false;
     if (parsed.hostname.includes('example.com')) return false;
+    if (isPrivateOrLocalHostname(parsed.hostname)) return false;
     return true;
   } catch {
     return false;
@@ -388,7 +420,7 @@ async function searchDuckDuckGoLiteWeb(
 
 /* ------------------ UNIFIED BROWSER WEB SEARCH ------------------ */
 async function searchInternetResources(payload: SearchRequestPayload) {
-  const rawQuery = (payload.query ?? '').trim();
+  const rawQuery = (payload.query ?? '').trim().slice(0, 200);
   if (!rawQuery) {
     return {
       items: [] as ResourceItem[],
@@ -431,14 +463,122 @@ async function searchInternetResources(payload: SearchRequestPayload) {
 
 interface AuthenticatedRequest extends Request {
   authUser?: DbUserRow;
+  authSource?: 'cookie' | 'bearer';
 }
 
-function extractBearerToken(req: Request): string | null {
+function parseCookies(cookieHeader: string | undefined): Record<string, string> {
+  if (!cookieHeader || typeof cookieHeader !== 'string') return {};
+  const result: Record<string, string> = {};
+  for (const part of cookieHeader.split(';')) {
+    const eqIdx = part.indexOf('=');
+    if (eqIdx <= 0) continue;
+    const key = part.slice(0, eqIdx).trim();
+    const rawVal = part.slice(eqIdx + 1).trim();
+    if (!key) continue;
+    try {
+      result[key] = decodeURIComponent(rawVal);
+    } catch {
+      result[key] = rawVal;
+    }
+  }
+  return result;
+}
+
+function extractSessionToken(req: Request): {
+  token: string | null;
+  source: 'cookie' | 'bearer' | null;
+} {
+  const cookies = parseCookies(req.headers.cookie);
+  const cookieToken = cookies[SESSION_COOKIE_NAME]?.trim();
+  if (cookieToken) {
+    return { token: cookieToken, source: 'cookie' };
+  }
+
   const header = req.headers.authorization;
-  if (!header || typeof header !== 'string') return null;
-  if (!header.startsWith('Bearer ')) return null;
-  const token = header.slice(7).trim();
-  return token || null;
+  if (header && typeof header === 'string' && header.startsWith('Bearer ')) {
+    const bearer = header.slice(7).trim();
+    if (bearer) {
+      return { token: bearer, source: 'bearer' };
+    }
+  }
+
+  return { token: null, source: null };
+}
+
+function isSecureHttpContext(req: Request): boolean {
+  const forwardedProto = (req.headers['x-forwarded-proto'] as string | undefined)
+    ?.split(',')[0]
+    ?.trim()
+    .toLowerCase();
+  return Boolean(req.secure || forwardedProto === 'https');
+}
+
+function setSessionCookie(req: Request, res: Response, token: string): void {
+  const base = `${SESSION_COOKIE_NAME}=${encodeURIComponent(token)}; Path=/; HttpOnly; Max-Age=${SESSION_TTL_SECONDS}`;
+  if (isSecureHttpContext(req)) {
+    res.setHeader('Set-Cookie', `${base}; Secure; SameSite=None; Partitioned`);
+  } else {
+    res.setHeader('Set-Cookie', `${base}; SameSite=Lax`);
+  }
+}
+
+function clearSessionCookie(req: Request, res: Response): void {
+  const base = `${SESSION_COOKIE_NAME}=; Path=/; HttpOnly; Max-Age=0; Expires=Thu, 01 Jan 1970 00:00:00 GMT`;
+  if (isSecureHttpContext(req)) {
+    res.setHeader('Set-Cookie', `${base}; Secure; SameSite=None; Partitioned`);
+  } else {
+    res.setHeader('Set-Cookie', `${base}; SameSite=Lax`);
+  }
+}
+
+function getConfiguredAllowedOrigins(): Set<string> {
+  const origins = new Set<string>();
+  const candidates = [process.env.APP_URL, process.env.FRONTEND_ORIGIN];
+  for (const candidate of candidates) {
+    if (!candidate) continue;
+    const trimmed = candidate.trim();
+    if (!trimmed || trimmed === 'MY_APP_URL') continue;
+    try {
+      origins.add(new URL(trimmed).origin);
+    } catch {
+      // Ignore malformed env origin
+    }
+  }
+  return origins;
+}
+
+function isAllowedOrigin(req: Request, originHeader: string): boolean {
+  let parsedOrigin: URL;
+  try {
+    parsedOrigin = new URL(originHeader);
+  } catch {
+    return false;
+  }
+
+  const configured = getConfiguredAllowedOrigins();
+  if (configured.has(parsedOrigin.origin)) {
+    return true;
+  }
+
+  const forwardedHost = (req.headers['x-forwarded-host'] as string | undefined)
+    ?.split(',')[0]
+    ?.trim()
+    .toLowerCase();
+  const hostHeader = req.headers.host?.trim().toLowerCase();
+  const originHost = parsedOrigin.host.toLowerCase();
+
+  if ((forwardedHost && originHost === forwardedHost) || (hostHeader && originHost === hostHeader)) {
+    return true;
+  }
+
+  if (
+    process.env.NODE_ENV !== 'production' &&
+    (parsedOrigin.hostname === 'localhost' || parsedOrigin.hostname === '127.0.0.1')
+  ) {
+    return true;
+  }
+
+  return false;
 }
 
 async function requireAuth(
@@ -447,7 +587,7 @@ async function requireAuth(
   next: NextFunction
 ): Promise<void> {
   try {
-    const token = extractBearerToken(req);
+    const { token, source } = extractSessionToken(req);
     if (!token) {
       res.status(401).json({ error: 'Authentication required.' });
       return;
@@ -463,6 +603,7 @@ async function requireAuth(
       return;
     }
     req.authUser = user;
+    req.authSource = source ?? undefined;
     next();
   } catch (err) {
     console.error('Auth verification error:', err);
@@ -476,23 +617,113 @@ function isValidEmail(email: unknown): email is string {
   return trimmed.length >= 3 && trimmed.length <= 160 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmed);
 }
 
+const AUTH_RATE_LIMIT_WINDOW_MS = 15 * 60 * 1000;
+const AUTH_RATE_LIMIT_MAX_ATTEMPTS = 40;
+const MAX_RATE_LIMIT_BUCKETS = 5000;
+const authRateBuckets = new Map<string, { count: number; resetAt: number }>();
+
+function checkAuthRateLimit(req: Request, bucketSuffix = ''): { allowed: boolean; retryAfterSec: number } {
+  const now = Date.now();
+  if (authRateBuckets.size > MAX_RATE_LIMIT_BUCKETS) {
+    for (const [key, entry] of authRateBuckets.entries()) {
+      if (entry.resetAt <= now) authRateBuckets.delete(key);
+    }
+  }
+  const ip = (req.ip || req.socket.remoteAddress || 'unknown').slice(0, 64);
+  const key = `${ip}:${bucketSuffix}`;
+  const current = authRateBuckets.get(key);
+  if (!current || current.resetAt <= now) {
+    authRateBuckets.set(key, { count: 1, resetAt: now + AUTH_RATE_LIMIT_WINDOW_MS });
+    return { allowed: true, retryAfterSec: 0 };
+  }
+  current.count += 1;
+  if (current.count > AUTH_RATE_LIMIT_MAX_ATTEMPTS) {
+    return {
+      allowed: false,
+      retryAfterSec: Math.max(1, Math.ceil((current.resetAt - now) / 1000)),
+    };
+  }
+  return { allowed: true, retryAfterSec: 0 };
+}
+
+function authRateLimitMiddleware(req: Request, res: Response, next: NextFunction): void {
+  const body = (req.body ?? {}) as Record<string, unknown>;
+  const emailSuffix = typeof body.email === 'string' ? body.email.trim().toLowerCase().slice(0, 120) : '';
+  const result = checkAuthRateLimit(req, `${req.path}:${emailSuffix}`);
+  if (!result.allowed) {
+    res.setHeader('Retry-After', String(result.retryAfterSec));
+    res.status(429).json({
+      error: `Too many authentication attempts. Please wait ${result.retryAfterSec} seconds and try again.`,
+    });
+    return;
+  }
+  next();
+}
+
 async function startServer() {
   const app = express();
+  app.set('trust proxy', 1);
+  app.disable('x-powered-by');
   const httpServer = http.createServer(app);
   app.use(express.json({ limit: '2mb' }));
 
-  app.get('/api/health', (_req: Request, res: Response) => {
-    res.json({ status: 'ok', database: getDatabaseEngine() });
+  app.use((req: Request, res: Response, next: NextFunction) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+
+    const origin = req.headers.origin;
+    if (origin && isAllowedOrigin(req, origin)) {
+      res.setHeader('Access-Control-Allow-Origin', origin);
+      res.setHeader('Vary', 'Origin');
+      res.setHeader('Access-Control-Allow-Credentials', 'true');
+      res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, PATCH, DELETE, OPTIONS');
+      res.setHeader(
+        'Access-Control-Allow-Headers',
+        'Content-Type, Authorization, X-Requested-With'
+      );
+    }
+
+    if (req.method === 'OPTIONS') {
+      res.status(204).end();
+      return;
+    }
+
+    if (
+      req.path.startsWith('/api/') &&
+      (req.method === 'POST' ||
+        req.method === 'PUT' ||
+        req.method === 'PATCH' ||
+        req.method === 'DELETE')
+    ) {
+      if (origin && !isAllowedOrigin(req, origin)) {
+        res.status(403).json({ error: 'Cross-origin request blocked.' });
+        return;
+      }
+      const secFetchSite = req.headers['sec-fetch-site'];
+      const hasCustomHeader = req.headers['x-requested-with'] === 'XMLHttpRequest';
+      if (secFetchSite === 'cross-site' && !origin && !hasCustomHeader) {
+        res.status(403).json({ error: 'Cross-site mutation blocked.' });
+        return;
+      }
+    }
+
+    next();
+  });
+
+  app.get('/api/health', async (_req: Request, res: Response) => {
+    const health = await checkDatabaseHealth();
+    res.status(health.connected ? 200 : 503).json(health);
   });
 
   /* ------------------ AUTHENTICATION ------------------ */
-  app.post('/api/auth/register', async (req: Request, res: Response) => {
+  app.post('/api/auth/register', authRateLimitMiddleware, async (req: Request, res: Response) => {
     try {
       const body = (req.body ?? {}) as Record<string, unknown>;
       const name = typeof body.name === 'string' ? body.name.trim() : '';
       const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : '';
       const password = typeof body.password === 'string' ? body.password : '';
       const institution = typeof body.institution === 'string' ? body.institution.trim() : '';
+      const program = typeof body.program === 'string' ? body.program.trim() : '';
       const semester = typeof body.semester === 'string' ? body.semester.trim() : '';
 
       if (!name || name.length > 120) {
@@ -519,28 +750,35 @@ async function startServer() {
         email,
         passwordHash: hashPassword(password),
         institution,
+        program,
         semester,
       });
       const token = signAuthToken(user.id, user.email);
       const hydrated = await hydrateWorkspaceForUser(user);
+      setSessionCookie(req, res, token);
+      res.setHeader('Cache-Control', 'no-store');
 
       res.status(201).json({
-        token,
         user: rowToUserProfile(user),
         workspace: hydrated.workspace,
         studyGroups: hydrated.studyGroups,
         directoryGroups: hydrated.directoryGroups,
       });
     } catch (err) {
+      if (err instanceof DuplicateEmailError) {
+        res.status(409).json({ error: err.message });
+        return;
+      }
       console.error('Register error:', err);
-      const msg = err instanceof Error && err.message.startsWith('Supabase')
-        ? err.message
-        : 'Unable to create account right now.';
+      const msg =
+        err instanceof Error && err.message.startsWith('Supabase')
+          ? err.message
+          : 'Unable to create account right now.';
       res.status(500).json({ error: msg });
     }
   });
 
-  app.post('/api/auth/login', async (req: Request, res: Response) => {
+  app.post('/api/auth/login', authRateLimitMiddleware, async (req: Request, res: Response) => {
     try {
       const body = (req.body ?? {}) as Record<string, unknown>;
       const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : '';
@@ -559,9 +797,10 @@ async function startServer() {
 
       const token = signAuthToken(user.id, user.email);
       const hydrated = await hydrateWorkspaceForUser(user);
+      setSessionCookie(req, res, token);
+      res.setHeader('Cache-Control', 'no-store');
 
       res.json({
-        token,
         user: rowToUserProfile(user),
         workspace: hydrated.workspace,
         studyGroups: hydrated.studyGroups,
@@ -569,14 +808,15 @@ async function startServer() {
       });
     } catch (err) {
       console.error('Login error:', err);
-      const msg = err instanceof Error && err.message.startsWith('Supabase')
-        ? err.message
-        : 'Unable to sign in right now.';
+      const msg =
+        err instanceof Error && err.message.startsWith('Supabase')
+          ? err.message
+          : 'Unable to sign in right now.';
       res.status(500).json({ error: msg });
     }
   });
 
-  app.post('/api/auth/demo', async (_req: Request, res: Response) => {
+  app.post('/api/auth/demo', authRateLimitMiddleware, async (req: Request, res: Response) => {
     try {
       const demoUser = await findUserById('student-demo-1');
       if (!demoUser) {
@@ -585,9 +825,10 @@ async function startServer() {
       }
       const token = signAuthToken(demoUser.id, demoUser.email);
       const hydrated = await hydrateWorkspaceForUser(demoUser);
+      setSessionCookie(req, res, token);
+      res.setHeader('Cache-Control', 'no-store');
 
       res.json({
-        token,
         user: rowToUserProfile(demoUser),
         workspace: hydrated.workspace,
         studyGroups: hydrated.studyGroups,
@@ -603,10 +844,17 @@ async function startServer() {
   });
 
   app.get('/api/auth/me', requireAuth, (req: AuthenticatedRequest, res: Response) => {
+    res.setHeader('Cache-Control', 'no-store');
     res.json({ user: rowToUserProfile(req.authUser!) });
   });
 
-  app.post('/api/auth/logout', requireAuth, (_req: AuthenticatedRequest, res: Response) => {
+  app.post('/api/auth/logout', (req: Request, res: Response) => {
+    const { token } = extractSessionToken(req);
+    if (token) {
+      revokeAuthToken(token);
+    }
+    clearSessionCookie(req, res);
+    res.setHeader('Cache-Control', 'no-store');
     res.json({ ok: true });
   });
 
@@ -680,6 +928,14 @@ async function startServer() {
         res.status(400).json({ error: 'Group name is required (up to 80 characters).' });
         return;
       }
+      if (description.length > 240) {
+        res.status(400).json({ error: 'Group description must be 240 characters or fewer.' });
+        return;
+      }
+      if (goalMinutes < 15 || goalMinutes > 5000) {
+        res.status(400).json({ error: 'Goal target must be between 15 and 5000 minutes.' });
+        return;
+      }
 
       const group = await createSharedStudyGroup(
         req.authUser!,
@@ -706,7 +962,9 @@ async function startServer() {
         shareDuration,
       });
       if (!result.ok) {
-        res.status(404).json({ ok: false, message: result.message });
+        const status =
+          result.reason === 'bad_request' ? 400 : result.reason === 'conflict' ? 409 : 404;
+        res.status(status).json({ ok: false, message: result.message });
         return;
       }
       const allGroups = await getUserStudyGroups(req.authUser!.id);
@@ -790,7 +1048,13 @@ async function startServer() {
 
         const result = await removeSharedGroupMember(req.authUser!, groupId, memberId);
         if (!result.ok) {
-          res.status(403).json({ error: result.error || 'Unable to remove member.' });
+          const status =
+            result.reason === 'bad_request'
+              ? 400
+              : result.reason === 'not_found'
+                ? 404
+                : 403;
+          res.status(status).json({ error: result.error || 'Unable to remove member.' });
           return;
         }
         const allGroups = await getUserStudyGroups(req.authUser!.id);
@@ -805,9 +1069,21 @@ async function startServer() {
   app.post('/api/groups/activity', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
     try {
       const body = (req.body ?? {}) as Record<string, unknown>;
-      const summary = typeof body.summary === 'string' ? body.summary : '';
-      const groupId = typeof body.groupId === 'string' ? body.groupId : undefined;
-      await postSharedGroupActivity(req.authUser!, summary, groupId);
+      const summary = typeof body.summary === 'string' ? body.summary.trim() : '';
+      const groupId = typeof body.groupId === 'string' && body.groupId.trim() ? body.groupId.trim() : undefined;
+      if (!summary) {
+        res.status(400).json({ error: 'Activity summary is required.' });
+        return;
+      }
+      if (summary.length > 240) {
+        res.status(400).json({ error: 'Activity summary must be 240 characters or fewer.' });
+        return;
+      }
+      const posted = await postSharedGroupActivity(req.authUser!, summary, groupId);
+      if (!posted) {
+        res.status(404).json({ error: 'Study group membership not found.' });
+        return;
+      }
       const allGroups = await getUserStudyGroups(req.authUser!.id);
       res.json({ ok: true, ...allGroups });
     } catch (err) {
@@ -849,6 +1125,34 @@ async function startServer() {
       console.error('Resource search error:', err);
       res.status(502).json({ error: message });
     }
+  });
+
+  // Return structured JSON 404 for unknown API paths instead of falling through to SPA HTML
+  app.use('/api', (_req: Request, res: Response) => {
+    res.status(404).json({ error: 'API route not found.' });
+  });
+
+  // Centralized error handler for malformed JSON bodies, payload limits, and unexpected errors
+  app.use((err: unknown, req: Request, res: Response, next: NextFunction) => {
+    if (res.headersSent) {
+      next(err);
+      return;
+    }
+    const statusErr = err as { status?: number; statusCode?: number; type?: string; message?: string };
+    if (statusErr?.type === 'entity.parse.failed' || (err instanceof SyntaxError && 'body' in err)) {
+      res.status(400).json({ error: 'Malformed JSON request body.' });
+      return;
+    }
+    if (statusErr?.type === 'entity.too.large' || statusErr?.status === 413) {
+      res.status(413).json({ error: 'Request payload exceeds the 2MB limit.' });
+      return;
+    }
+    if (req.path.startsWith('/api/')) {
+      console.error('Unhandled API error:', err);
+      res.status(500).json({ error: 'Internal server error.' });
+      return;
+    }
+    next(err);
   });
 
   if (process.env.NODE_ENV === 'production') {

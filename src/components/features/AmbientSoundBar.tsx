@@ -2,6 +2,7 @@ import React from 'react';
 import { Bell, Volume2, VolumeX } from 'lucide-react';
 import { useAmbientSound } from '../../context/AmbientSoundContext';
 import { SOUNDSCAPE_OPTIONS } from '../../services/ambientAudio';
+import { ToggleSwitch } from '../ui/Primitives';
 
 interface AmbientSoundBarProps {
   variant?: 'inline' | 'zen';
@@ -52,10 +53,10 @@ export const AmbientSoundBar: React.FC<AmbientSoundBarProps> = ({ variant = 'inl
                   title={opt.description}
                   aria-pressed={active}
                   onClick={() => selectSoundscape(opt.id)}
-                  className={`px-2.5 py-1 rounded text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                  className={`px-2.5 py-1.5 rounded text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer border ${
                     active
-                      ? 'bg-[var(--bg-surface)] text-[var(--text-primary)]'
-                      : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                      ? 'bg-[var(--bg-surface)] text-[var(--text-primary)] border-[var(--border-hairline)]'
+                      : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] border-transparent'
                   }`}
                 >
                   {opt.label}
@@ -71,7 +72,7 @@ export const AmbientSoundBar: React.FC<AmbientSoundBarProps> = ({ variant = 'inl
             type="button"
             onClick={toggleMute}
             aria-label={muted ? 'Unmute ambient sound' : 'Mute ambient sound'}
-            className="p-1.5 rounded-md text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] transition-colors cursor-pointer"
+            className="min-w-[36px] min-h-[36px] inline-flex items-center justify-center rounded-md text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] transition-colors cursor-pointer"
           >
             {muted || volume === 0 || soundscape === 'off' ? (
               <VolumeX className="w-4 h-4" />
@@ -80,7 +81,7 @@ export const AmbientSoundBar: React.FC<AmbientSoundBarProps> = ({ variant = 'inl
             )}
           </button>
 
-          <label className="flex items-center gap-2 text-xs text-[var(--text-muted)]">
+          <label className="flex items-center gap-2.5 text-xs text-[var(--text-muted)]">
             <span className="sr-only">Ambient volume</span>
             <input
               type="range"
@@ -89,9 +90,9 @@ export const AmbientSoundBar: React.FC<AmbientSoundBarProps> = ({ variant = 'inl
               value={muted ? 0 : Math.round(volume * 100)}
               onChange={(e) => setVolume(Number(e.target.value) / 100)}
               aria-label="Ambient sound volume"
-              className="w-24 sm:w-28 accent-[#8B9B83] dark:accent-[#849E92] cursor-pointer"
+              className="margin-slider w-24 sm:w-28"
             />
-            <span className="font-mono-tabular w-8 text-right text-[11px]">
+            <span className="font-mono-tabular w-9 text-right text-[11px] text-[var(--text-secondary)]">
               {muted ? '0%' : `${Math.round(volume * 100)}%`}
             </span>
           </label>
@@ -100,26 +101,36 @@ export const AmbientSoundBar: React.FC<AmbientSoundBarProps> = ({ variant = 'inl
 
       {/* Sound Behavior Toggles */}
       <div className="flex flex-wrap items-center justify-between gap-3 text-xs text-[var(--text-secondary)]">
-        <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
-          <label className="inline-flex items-center gap-2 cursor-pointer">
-            <input
-              type="checkbox"
+        <div className="flex flex-wrap items-center gap-x-6 gap-y-2.5">
+          <div className="inline-flex items-center gap-2.5">
+            <ToggleSwitch
+              id={`ambient-autoplay-${variant}`}
               checked={autoPlayWithTimer}
-              onChange={(e) => setAutoPlayWithTimer(e.target.checked)}
-              className="accent-[#8B9B83] dark:accent-[#849E92] cursor-pointer"
+              onChange={setAutoPlayWithTimer}
+              ariaLabel="Play automatically with focus timer"
             />
-            <span>Play automatically with focus timer</span>
-          </label>
+            <label
+              htmlFor={`ambient-autoplay-${variant}`}
+              className="cursor-pointer select-none"
+            >
+              Play automatically with focus timer
+            </label>
+          </div>
 
-          <label className="inline-flex items-center gap-2 cursor-pointer">
-            <input
-              type="checkbox"
+          <div className="inline-flex items-center gap-2.5">
+            <ToggleSwitch
+              id={`ambient-chime-${variant}`}
               checked={chimeOnComplete}
-              onChange={(e) => setChimeOnComplete(e.target.checked)}
-              className="accent-[#8B9B83] dark:accent-[#849E92] cursor-pointer"
+              onChange={setChimeOnComplete}
+              ariaLabel="Gentle chime on completion"
             />
-            <span>Gentle chime on completion</span>
-          </label>
+            <label
+              htmlFor={`ambient-chime-${variant}`}
+              className="cursor-pointer select-none"
+            >
+              Gentle chime on completion
+            </label>
+          </div>
         </div>
 
         <button

@@ -7,13 +7,74 @@ export interface TokenClaims {
   exp: number;
 }
 
-const TOKEN_TTL_SECONDS = 60 * 60 * 24 * 7; // 7 days
+export const SESSION_COOKIE_NAME = 'margin_session';
+export const SESSION_TTL_SECONDS = 60 * 60 * 24 * 7; // 7 days
 
-const SESSION_SECRET =
-  (process.env.SESSION_SECRET && process.env.SESSION_SECRET.trim()) ||
-  crypto.randomBytes(32).toString('hex');
+const MIN_SESSION_SECRET_LENGTH = 32;
+const DISALLOWED_PLACEHOLDER_SECRETS = new Set([
+  'replace_with_a_long_random_secret',
+  'your_session_secret',
+  'changeme',
+  'secret',
+]);
+
+function loadSessionSecret(): string {
+  const raw = process.env.SESSION_SECRET?.trim() ?? '';
+  if (!raw) {
+    if (process.env.NODE_ENV === 'production') {
+      throw new Error(
+        'SESSION_SECRET environment variable is required in production. Set a strong random secret (at least 32 characters) before starting the server.'
+      );
+    }
+    console.warn(
+      '[auth] SESSION_SECRET is not set; using an ephemeral in-memory secret for development. Configure SESSION_SECRET (32+ random characters) in your Secrets for persistence across server restarts.'
+    );
+    return crypto.randomBytes(32).toString('hex');
+  }
+  if (
+    DISALLOWED_PLACEHOLDER_SECRETS.has(raw.toLowerCase()) ||
+    raw.length < MIN_SESSION_SECRET_LENGTH
+  ) {
+    throw new Error(
+      `SESSION_SECRET must be a non-placeholder secret of at least ${MIN_SESSION_SECRET_LENGTH} characters.`
+    );
+  }
+  return raw;
+}
+
+const SESSION_SECRET = loadSessionSecret();
 
 export const DEMO_NO_PASSWORD_SENTINEL = '!DEMO_ACCOUNT_NO_PASSWORD!';
+
+// Track explicitly logged-out tokens in memory until their natural expiry
+const revokedTokenExpiries = new Map<string, number>();
+
+function tokenFingerprint(token: string): string {
+  return crypto.createHash('sha256').update(token).digest('hex');
+}
+
+function pruneRevokedTokens(nowSec: number): void {
+  if (revokedTokenExpiries.size === 0) return;
+  for (const [key, exp] of revokedTokenExpiries.entries()) {
+    if (exp <= nowSec) {
+      revokedTokenExpiries.delete(key);
+    }
+  }
+}
+
+const MAX_REVOKED_TOKENS = 10_000;
+
+export function revokeAuthToken(token: string): void {
+  const claims = verifyAuthToken(token);
+  if (!claims) return;
+  const nowSec = Math.floor(Date.now() / 1000);
+  pruneRevokedTokens(nowSec);
+  if (revokedTokenExpiries.size >= MAX_REVOKED_TOKENS) {
+    const oldestKey = revokedTokenExpiries.keys().next().value;
+    if (oldestKey) revokedTokenExpiries.delete(oldestKey);
+  }
+  revokedTokenExpiries.set(tokenFingerprint(token), claims.exp);
+}
 
 export function hashPassword(password: string): string {
   const salt = crypto.randomBytes(16).toString('hex');
@@ -56,7 +117,7 @@ export function signAuthToken(userId: string, email: string): string {
       sub: userId,
       email,
       iat: nowSec,
-      exp: nowSec + TOKEN_TTL_SECONDS,
+      exp: nowSec + SESSION_TTL_SECONDS,
     } satisfies TokenClaims)
   );
   const signingInput = `${header}.${payload}`;
@@ -87,17 +148,27 @@ export function verifyAuthToken(token: string): TokenClaims | null {
   if (!crypto.timingSafeEqual(sigBuf, expectedBuf)) return null;
 
   try {
+    const parsedHeader = JSON.parse(fromBase64Url(header)) as { alg?: unknown; typ?: unknown };
+    if (parsedHeader.alg !== 'HS256' || parsedHeader.typ !== 'JWT') {
+      return null;
+    }
+
     const parsed = JSON.parse(fromBase64Url(payload)) as Partial<TokenClaims>;
     if (
       typeof parsed.sub !== 'string' ||
+      !parsed.sub ||
       typeof parsed.email !== 'string' ||
       typeof parsed.exp !== 'number' ||
-      typeof parsed.iat !== 'number'
+      typeof parsed.iat !== 'number' ||
+      !Number.isFinite(parsed.exp) ||
+      !Number.isFinite(parsed.iat)
     ) {
       return null;
     }
     const nowSec = Math.floor(Date.now() / 1000);
-    if (parsed.exp <= nowSec) return null;
+    if (parsed.exp <= nowSec || parsed.iat > nowSec + 60) return null;
+    pruneRevokedTokens(nowSec);
+    if (revokedTokenExpiries.has(tokenFingerprint(token))) return null;
     return parsed as TokenClaims;
   } catch {
     return null;

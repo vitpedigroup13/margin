@@ -1,7 +1,7 @@
-import React, { useState } from 'react';
-import { ArrowRight, Eye, EyeOff, Moon, Sun } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
+import { ArrowRight, Eye, EyeOff } from 'lucide-react';
 import { useMargin } from '../../context/MarginContext';
-import { Button, FieldLabel, inputBaseClass } from '../ui/Primitives';
+import { Button, FieldLabel, inputBaseClass, ThemeToggleSwitch } from '../ui/Primitives';
 
 type AuthTab = 'signin' | 'signup';
 
@@ -23,6 +23,30 @@ export const AuthView: React.FC = () => {
   const [showPassword, setShowPassword] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
+  const [headerTranslucent, setHeaderTranslucent] = useState(false);
+  const lastScrollYRef = useRef(0);
+
+  useEffect(() => {
+    lastScrollYRef.current = window.scrollY;
+    const onScroll = () => {
+      const currentY = window.scrollY;
+      const isScrollingUp = currentY < lastScrollYRef.current;
+      if (currentY <= 12) {
+        setHeaderTranslucent(false);
+      } else if (isScrollingUp) {
+        setHeaderTranslucent(true);
+      } else {
+        setHeaderTranslucent(false);
+      }
+      lastScrollYRef.current = currentY;
+    };
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => window.removeEventListener('scroll', onScroll);
+  }, []);
+
+  const handleThemeToggle = (origin: { x: number; y: number }) => {
+    setThemePreference(resolvedTheme === 'dark' ? 'light' : 'dark', origin);
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -30,8 +54,8 @@ export const AuthView: React.FC = () => {
     setError('');
 
     const trimmedEmail = email.trim();
-    if (!trimmedEmail || !trimmedEmail.includes('@')) {
-      setError('Enter a valid academic email address.');
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) {
+      setError('Enter a valid email address.');
       return;
     }
 
@@ -84,54 +108,95 @@ export const AuthView: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen bg-[var(--bg-canvas)] text-[var(--text-primary)] flex flex-col">
-      {/* Top Minimal Bar */}
-      <header className="w-full max-w-6xl mx-auto px-5 sm:px-8 py-5 flex items-center justify-between gap-4">
-        <span className="font-serif-editorial text-2xl tracking-tight text-[var(--text-primary)] whitespace-nowrap shrink-0">
-          MARGIN
-        </span>
+    <div className="paper-grain relative min-h-screen overflow-x-clip text-[var(--text-primary)] flex flex-col">
+      {/* Architectural Hairline Grid (Pure CSS, no imagery or blobs) */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none fixed inset-0 -z-10"
+        style={{
+          backgroundImage:
+            'linear-gradient(to right, var(--border-hairline) 1px, transparent 1px), linear-gradient(to bottom, var(--border-hairline) 1px, transparent 1px)',
+          backgroundSize: '64px 64px',
+          maskImage:
+            'radial-gradient(ellipse 75% 70% at 50% 42%, black 20%, transparent 100%)',
+          WebkitMaskImage:
+            'radial-gradient(ellipse 75% 70% at 50% 42%, black 20%, transparent 100%)',
+          opacity: 0.72,
+        }}
+      />
 
-        <div className="flex items-center gap-3 shrink-0">
-          <button
-            type="button"
-            onClick={() => setThemePreference(resolvedTheme === 'dark' ? 'light' : 'dark')}
-            aria-label="Toggle color theme"
-            className="inline-flex items-center gap-2 px-3 py-1.5 rounded-md border border-[var(--border-hairline)] bg-[var(--bg-surface)] text-xs text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-          >
-            {resolvedTheme === 'dark' ? (
-              <>
-                <Sun className="w-3.5 h-3.5" />
-                <span>Light</span>
-              </>
-            ) : (
-              <>
-                <Moon className="w-3.5 h-3.5" />
-                <span>Dark</span>
-              </>
-            )}
-          </button>
+      {/* Top Minimal Bar — Translucent when scrolling up */}
+      <header
+        className={`sticky top-0 z-30 w-full transition-[background-color,backdrop-filter,border-color,box-shadow] duration-250 ease-[cubic-bezier(0.16,1,0.3,1)] border-b ${
+          headerTranslucent
+            ? 'bg-[var(--bg-glass)] backdrop-blur-md border-[var(--border-hairline)] shadow-[var(--shadow-ambient-sm)]'
+            : 'bg-transparent border-transparent'
+        }`}
+      >
+        <div className="w-full max-w-6xl mx-auto px-5 sm:px-8 py-4 flex items-center justify-between gap-4">
+          <span className="font-serif-editorial text-2xl tracking-tight text-[var(--text-primary)] whitespace-nowrap shrink-0">
+            MARGIN
+          </span>
+
+          <div className="flex items-center gap-3 shrink-0">
+            <ThemeToggleSwitch
+              isDark={resolvedTheme === 'dark'}
+              onToggle={handleThemeToggle}
+            />
+          </div>
         </div>
       </header>
 
       {/* Main Split Editorial Layout */}
-      <main className="flex-1 w-full max-w-6xl mx-auto px-5 sm:px-8 py-8 lg:py-14 grid grid-cols-1 lg:grid-cols-12 gap-12 lg:gap-16 items-center">
+      <main className="relative z-10 flex-1 w-full max-w-6xl mx-auto px-5 sm:px-8 py-8 lg:py-16 grid grid-cols-1 lg:grid-cols-12 gap-12 lg:gap-16 items-center">
         {/* Left Editorial Column */}
-        <section className="lg:col-span-6 max-w-lg">
-          <h1 className="font-serif-editorial text-4xl sm:text-5xl lg:text-[3.5rem] tracking-[-0.02em] text-[var(--text-primary)] leading-[1.08]">
+        <section className="lg:col-span-6 max-w-lg animate-stagger-in space-y-7">
+          <p className="font-mono-tabular text-xs text-[var(--text-muted)]">
+            Academic study planner · Focused workspace
+          </p>
+          <h1 className="font-serif-editorial text-4xl sm:text-5xl lg:text-[3.6rem] tracking-[-0.025em] text-[var(--text-primary)] leading-[1.06]">
             The quiet craft of preparation.
           </h1>
+          <div className="space-y-3 pt-5 border-t border-[var(--border-hairline)] text-sm text-[var(--text-secondary)] leading-relaxed max-w-[46ch]">
+            <p>Plan subjects, chapters, timetables, and exam countdowns in one calm workspace.</p>
+            <p>Stay steady with focus timers, ambient soundscapes, and private study circles.</p>
+          </div>
+          <dl className="grid grid-cols-3 gap-4 pt-5 border-t border-[var(--border-hairline)]">
+            <div>
+              <dt className="font-mono-tabular text-[11px] text-[var(--text-muted)]">01</dt>
+              <dd className="mt-1 text-xs font-medium text-[var(--text-primary)]">Syllabus &amp; Exams</dd>
+            </div>
+            <div>
+              <dt className="font-mono-tabular text-[11px] text-[var(--text-muted)]">02</dt>
+              <dd className="mt-1 text-xs font-medium text-[var(--text-primary)]">Focus Chronometer</dd>
+            </div>
+            <div>
+              <dt className="font-mono-tabular text-[11px] text-[var(--text-muted)]">03</dt>
+              <dd className="mt-1 text-xs font-medium text-[var(--text-primary)]">Study Circles</dd>
+            </div>
+          </dl>
         </section>
 
         {/* Right Authentication Surface */}
-        <section className="lg:col-span-6 w-full max-w-md lg:ml-auto">
-          <div className="rounded-lg border border-[var(--border-strong)] bg-[var(--bg-surface)] p-6 sm:p-8 space-y-6">
+        <section
+          className="lg:col-span-6 w-full max-w-md lg:ml-auto animate-stagger-in"
+          style={{ animationDelay: '80ms' }}
+        >
+          <div className="bg-[var(--bg-surface)] rounded-xl border border-[var(--border-strong)] p-6 sm:p-8 space-y-6 surface-elevated">
+            <div className="space-y-6">
             {/* Mode Switcher */}
             <div className="space-y-3">
               <div
                 role="tablist"
                 aria-label="Authentication mode"
-                className="grid grid-cols-2 gap-1 p-1 rounded-md bg-[var(--bg-stone)]"
+                className="relative grid grid-cols-2 p-1 rounded-md bg-[var(--bg-stone)]/85 border border-[var(--border-hairline)]"
               >
+                <span
+                  aria-hidden="true"
+                  className={`absolute top-1 bottom-1 left-1 w-[calc(50%-4px)] rounded bg-[var(--bg-surface)] surface-elevated transition-transform duration-250 ease-[cubic-bezier(0.16,1,0.3,1)] ${
+                    tab === 'signup' ? 'translate-x-full' : 'translate-x-0'
+                  }`}
+                />
                 <button
                   type="button"
                   role="tab"
@@ -140,9 +205,9 @@ export const AuthView: React.FC = () => {
                     setTab('signin');
                     setError('');
                   }}
-                  className={`py-2 rounded text-xs font-medium transition-colors cursor-pointer ${
+                  className={`relative z-10 py-2 rounded text-xs font-medium transition-colors cursor-pointer ${
                     tab === 'signin'
-                      ? 'bg-[var(--bg-surface)] text-[var(--text-primary)]'
+                      ? 'text-[var(--text-primary)]'
                       : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                   }`}
                 >
@@ -156,9 +221,9 @@ export const AuthView: React.FC = () => {
                     setTab('signup');
                     setError('');
                   }}
-                  className={`py-2 rounded text-xs font-medium transition-colors cursor-pointer ${
+                  className={`relative z-10 py-2 rounded text-xs font-medium transition-colors cursor-pointer ${
                     tab === 'signup'
-                      ? 'bg-[var(--bg-surface)] text-[var(--text-primary)]'
+                      ? 'text-[var(--text-primary)]'
                       : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                   }`}
                 >
@@ -222,13 +287,13 @@ export const AuthView: React.FC = () => {
               )}
 
               <div>
-                <FieldLabel htmlFor="auth-email">Academic Email</FieldLabel>
+                <FieldLabel htmlFor="auth-email">Email</FieldLabel>
                 <input
                   id="auth-email"
                   type="email"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  placeholder="you@university.edu"
+                  placeholder="you@example.com"
                   autoComplete="email"
                   className={inputBaseClass}
                 />
@@ -250,7 +315,7 @@ export const AuthView: React.FC = () => {
                     type="button"
                     onClick={() => setShowPassword((v) => !v)}
                     aria-label={showPassword ? 'Hide password' : 'Show password'}
-                    className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
+                    className="absolute right-1 top-1/2 -translate-y-1/2 min-w-[36px] min-h-[36px] inline-flex items-center justify-center rounded-md text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
                   >
                     {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                   </button>
@@ -258,7 +323,7 @@ export const AuthView: React.FC = () => {
               </div>
 
               {error && (
-                <p className="text-xs text-[#9F624D] dark:text-[#D9A796]" role="alert">
+                <p className="text-xs text-[var(--status-danger)]" role="alert">
                   {error}
                 </p>
               )}
@@ -292,6 +357,7 @@ export const AuthView: React.FC = () => {
               >
                 Continue as Demo Student
               </Button>
+            </div>
             </div>
           </div>
         </section>

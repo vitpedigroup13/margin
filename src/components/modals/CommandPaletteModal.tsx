@@ -406,7 +406,7 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({ open, 
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-start justify-center pt-[10vh] sm:pt-[14vh] px-4 bg-black/35 dark:bg-black/60 backdrop-blur-[2px]"
+      className="animate-modal-backdrop fixed inset-0 z-50 flex items-start justify-center pt-[10vh] sm:pt-[14vh] px-4 bg-[#151C18]/40 dark:bg-black/62 backdrop-blur-md"
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
@@ -416,7 +416,7 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({ open, 
         aria-modal="true"
         aria-label="Quick search and command palette"
         onKeyDown={handleKeyDown}
-        className="w-full max-w-xl rounded-lg border border-[var(--border-strong)] bg-[var(--bg-surface)] shadow-xl overflow-hidden"
+        className="animate-modal-panel surface-glass w-full max-w-xl rounded-lg border border-[var(--border-strong)] overflow-hidden"
       >
         {/* Search Input Row */}
         <div className="flex items-center gap-3 px-4 py-3.5 border-b border-[var(--border-hairline)]">

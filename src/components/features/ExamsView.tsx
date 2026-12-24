@@ -15,6 +15,7 @@ import {
   FieldLabel,
   inputBaseClass,
   Modal,
+  PageHeader,
 } from '../ui/Primitives';
 
 export const ExamsView: React.FC = () => {
@@ -45,28 +46,28 @@ export const ExamsView: React.FC = () => {
 
   return (
     <div className="space-y-8">
-      <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4 pb-5 border-b border-[var(--border-hairline)]">
-        <h1 className="font-serif-editorial text-3xl text-[var(--text-primary)]">
-          Examinations
-        </h1>
-
-        <Button
-          type="button"
-          variant="primary"
-          size="sm"
-          onClick={() => {
-            setEditingExam(null);
-            setModalOpen(true);
-          }}
-        >
-          <Plus className="w-3.5 h-3.5" />
-          <span>Add Examination</span>
-        </Button>
-      </div>
+      <PageHeader
+        eyebrow={`${upcomingExams.length} upcoming${pastExams.length > 0 ? ` · ${pastExams.length} completed` : ''}`}
+        title="Examinations"
+        actions={
+          <Button
+            type="button"
+            variant="primary"
+            size="sm"
+            onClick={() => {
+              setEditingExam(null);
+              setModalOpen(true);
+            }}
+          >
+            <Plus className="w-3.5 h-3.5" />
+            <span>Add Examination</span>
+          </Button>
+        }
+      />
 
       {/* Upcoming Examinations */}
       <section className="space-y-4">
-        <h2 className="text-lg font-semibold tracking-tight text-[var(--text-primary)]">
+        <h2 className="font-serif-editorial text-xl font-medium text-[var(--text-primary)]">
           Upcoming Examinations ({upcomingExams.length})
         </h2>
 
@@ -110,7 +111,7 @@ export const ExamsView: React.FC = () => {
                         )}
                         <span>{subj?.name ?? 'Subject'}</span>
                       </div>
-                      <h3 className="mt-1 text-base font-semibold text-[var(--text-primary)]">
+                      <h3 className="mt-1 font-serif-editorial text-lg font-medium text-[var(--text-primary)]">
                         {exam.name}
                       </h3>
                     </div>
@@ -119,7 +120,7 @@ export const ExamsView: React.FC = () => {
                       <p
                         className={`font-mono-tabular text-sm font-medium ${
                           daysLeft <= 5
-                            ? 'text-[#9F624D] dark:text-[#D9A796]'
+                            ? 'text-[var(--status-danger)]'
                             : 'text-[var(--text-primary)]'
                         }`}
                       >
@@ -165,7 +166,7 @@ export const ExamsView: React.FC = () => {
                       onChange={(e) =>
                         updateExam(exam.id, { preparationProgress: Number(e.target.value) })
                       }
-                      className="w-full accent-[#8B9B83] dark:accent-[#849E92] cursor-pointer"
+                      className="margin-slider"
                     />
                   </div>
 
@@ -176,7 +177,7 @@ export const ExamsView: React.FC = () => {
                         setEditingExam(exam);
                         setModalOpen(true);
                       }}
-                      className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded text-xs text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] cursor-pointer"
+                      className="inline-flex items-center gap-1.5 px-3 min-h-[36px] rounded text-xs text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] cursor-pointer"
                     >
                       <Edit3 className="w-3.5 h-3.5" />
                       <span>Edit</span>
@@ -184,7 +185,7 @@ export const ExamsView: React.FC = () => {
                     <button
                       type="button"
                       onClick={() => setConfirmDelete(exam)}
-                      className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded text-xs text-[var(--text-secondary)] hover:text-[#9F624D] dark:hover:text-[#D9A796] hover:bg-[var(--bg-hover)] cursor-pointer"
+                      className="inline-flex items-center gap-1.5 px-3 min-h-[36px] rounded text-xs text-[var(--text-secondary)] hover:text-[var(--status-danger)] hover:bg-[var(--bg-hover)] cursor-pointer"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
                       <span>Delete</span>
@@ -200,16 +201,16 @@ export const ExamsView: React.FC = () => {
       {/* Past Examinations */}
       {pastExams.length > 0 && (
         <section className="space-y-3">
-          <h2 className="text-lg font-semibold tracking-tight text-[var(--text-secondary)]">
+          <h2 className="font-serif-editorial text-xl font-medium text-[var(--text-secondary)]">
             Past Examinations ({pastExams.length})
           </h2>
-          <div className="rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] divide-y divide-[var(--border-hairline)]">
+          <div className="divide-y divide-[var(--border-hairline)] border-y border-[var(--border-hairline)]">
             {pastExams.map((exam) => {
               const subj = state.subjects.find((s) => s.id === exam.subjectId);
               return (
                 <div
                   key={exam.id}
-                  className="px-5 py-3.5 flex items-center justify-between gap-4"
+                  className="py-3.5 flex items-center justify-between gap-4"
                 >
                   <div>
                     <p className="text-sm font-medium text-[var(--text-primary)]">{exam.name}</p>
@@ -217,14 +218,14 @@ export const ExamsView: React.FC = () => {
                       {subj?.name ?? 'Subject'} · {formatDisplayDate(exam.date)}
                     </p>
                   </div>
-                  <div className="flex items-center gap-2">
+                  <div className="flex items-center gap-1">
                     <button
                       type="button"
                       onClick={() => {
                         setEditingExam(exam);
                         setModalOpen(true);
                       }}
-                      className="p-1.5 rounded text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
+                      className="min-w-[36px] min-h-[36px] inline-flex items-center justify-center rounded text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] cursor-pointer"
                       aria-label={`Edit ${exam.name}`}
                     >
                       <Edit3 className="w-3.5 h-3.5" />
@@ -232,7 +233,7 @@ export const ExamsView: React.FC = () => {
                     <button
                       type="button"
                       onClick={() => setConfirmDelete(exam)}
-                      className="p-1.5 rounded text-[var(--text-muted)] hover:text-[#9F624D] dark:hover:text-[#D9A796] cursor-pointer"
+                      className="min-w-[36px] min-h-[36px] inline-flex items-center justify-center rounded text-[var(--text-muted)] hover:text-[var(--status-danger)] hover:bg-[var(--bg-hover)] cursor-pointer"
                       aria-label={`Delete ${exam.name}`}
                     >
                       <Trash2 className="w-3.5 h-3.5" />
@@ -432,7 +433,7 @@ const ExamModal: React.FC<{
         </div>
 
         {error && (
-          <p className="text-xs text-[#9F624D] dark:text-[#D9A796]" role="alert">
+          <p className="text-xs text-[var(--status-danger)]" role="alert">
             {error}
           </p>
         )}

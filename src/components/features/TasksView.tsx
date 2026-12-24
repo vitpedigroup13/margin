@@ -8,7 +8,13 @@ import {
   SUBJECT_COLOR_MAP,
 } from '../../utils/marginUtils';
 import { TaskFormModal } from '../modals/QuickActionModals';
-import { Button, ConfirmDialog, EmptyState, inputBaseClass } from '../ui/Primitives';
+import {
+  Button,
+  ConfirmDialog,
+  EmptyState,
+  inputBaseClass,
+  PageHeader,
+} from '../ui/Primitives';
 
 type TaskFilterTab = 'all' | 'today' | 'upcoming' | 'overdue' | 'completed';
 type TaskSortBy = 'deadline' | 'priority' | 'subject' | 'recent';
@@ -103,22 +109,24 @@ export const TasksView: React.FC = () => {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4 pb-5 border-b border-[var(--border-hairline)]">
-        <h1 className="font-serif-editorial text-3xl text-[var(--text-primary)]">Tasks</h1>
-
-        <Button
-          type="button"
-          variant="primary"
-          size="sm"
-          onClick={() => {
-            setEditingTask(null);
-            setModalOpen(true);
-          }}
-        >
-          <Plus className="w-3.5 h-3.5" />
-          <span>New Task</span>
-        </Button>
-      </div>
+      <PageHeader
+        eyebrow={`${counts.all - counts.completed} open${counts.overdue > 0 ? ` · ${counts.overdue} overdue` : ''}`}
+        title="Tasks"
+        actions={
+          <Button
+            type="button"
+            variant="primary"
+            size="sm"
+            onClick={() => {
+              setEditingTask(null);
+              setModalOpen(true);
+            }}
+          >
+            <Plus className="w-3.5 h-3.5" />
+            <span>New Task</span>
+          </Button>
+        }
+      />
 
       {/* Filter & Search Toolbar */}
       <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
@@ -136,10 +144,10 @@ export const TasksView: React.FC = () => {
                 role="tab"
                 aria-selected={active}
                 onClick={() => setFilter(tab.id)}
-                className={`px-3 py-1.5 rounded text-xs font-medium whitespace-nowrap transition-colors cursor-pointer ${
+                className={`px-3 py-1.5 min-h-[34px] rounded border text-xs font-medium whitespace-nowrap transition-colors cursor-pointer ${
                   active
-                    ? 'bg-[var(--bg-surface)] text-[var(--text-primary)]'
-                    : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                    ? 'bg-[var(--bg-surface)] border-[var(--border-hairline)] text-[var(--text-primary)]'
+                    : 'border-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                 }`}
               >
                 {tab.label}{' '}
@@ -231,18 +239,22 @@ export const TasksView: React.FC = () => {
                     : 'hover:bg-[var(--bg-hover)]/35'
                 }`}
               >
-                <div className="flex items-start gap-3.5 min-w-0 flex-1">
+                <div className="flex items-start gap-1.5 min-w-0 flex-1">
                   <button
                     type="button"
                     onClick={() => toggleTaskCompletion(task.id)}
                     aria-label={isCompleted ? `Mark "${task.title}" incomplete` : `Complete "${task.title}"`}
-                    className={`mt-0.5 w-4 h-4 rounded border flex items-center justify-center shrink-0 transition-colors cursor-pointer ${
-                      isCompleted
-                        ? 'bg-[#8B9B83] border-[#8B9B83] text-white dark:bg-[#849E92] dark:border-[#849E92] dark:text-[#121513]'
-                        : 'border-[var(--border-strong)] hover:border-[var(--accent-sage)]'
-                    }`}
+                    className="-ml-2.5 -mt-2 min-w-[40px] min-h-[40px] inline-flex items-center justify-center shrink-0 cursor-pointer group"
                   >
-                    {isCompleted && <Check className="w-3 h-3" />}
+                    <span
+                      className={`w-[18px] h-[18px] rounded border flex items-center justify-center transition-colors ${
+                        isCompleted
+                          ? 'bg-[var(--accent-sage)] border-[var(--accent-sage)] text-white dark:text-[#121513]'
+                          : 'border-[var(--border-strong)] group-hover:border-[var(--accent-sage)]'
+                      }`}
+                    >
+                      {isCompleted && <Check className="w-3 h-3" />}
+                    </span>
                   </button>
 
                   <div className="min-w-0 flex-1">
@@ -278,7 +290,7 @@ export const TasksView: React.FC = () => {
                       <span>·</span>
                       <span
                         className={`font-mono-tabular ${
-                          isOverdue ? 'text-[#9F624D] dark:text-[#D9A796] font-medium' : ''
+                          isOverdue ? 'text-[var(--status-danger)] font-medium' : ''
                         }`}
                       >
                         {isOverdue ? `Overdue · ${formatDisplayDate(task.deadline)}` : formatDisplayDate(task.deadline)}
@@ -287,7 +299,7 @@ export const TasksView: React.FC = () => {
                       <span
                         className={
                           task.priority === 'high' && !isCompleted
-                            ? 'text-[#9F624D] dark:text-[#D9A796] font-medium'
+                            ? 'text-[var(--status-danger)] font-medium'
                             : ''
                         }
                       >
@@ -297,12 +309,12 @@ export const TasksView: React.FC = () => {
                   </div>
                 </div>
 
-                <div className="flex items-center gap-2 shrink-0 pl-7 sm:pl-0">
+                <div className="flex items-center gap-1.5 shrink-0 pl-8 sm:pl-0">
                   <select
                     value={task.status}
                     onChange={(e) => setTaskStatus(task.id, e.target.value as TaskStatus)}
                     aria-label={`Status for ${task.title}`}
-                    className="rounded border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-2.5 py-1 text-xs text-[var(--text-secondary)] focus:outline-none cursor-pointer"
+                    className="rounded border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-2.5 min-h-[36px] text-xs text-[var(--text-secondary)] focus:outline-none cursor-pointer"
                   >
                     <option value="not_started">Not started</option>
                     <option value="in_progress">In progress</option>
@@ -316,7 +328,7 @@ export const TasksView: React.FC = () => {
                       setModalOpen(true);
                     }}
                     aria-label={`Edit ${task.title}`}
-                    className="p-1.5 rounded text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] cursor-pointer"
+                    className="min-w-[36px] min-h-[36px] inline-flex items-center justify-center rounded text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] cursor-pointer"
                   >
                     <Edit3 className="w-3.5 h-3.5" />
                   </button>
@@ -325,7 +337,7 @@ export const TasksView: React.FC = () => {
                     type="button"
                     onClick={() => setConfirmDelete(task)}
                     aria-label={`Delete ${task.title}`}
-                    className="p-1.5 rounded text-[var(--text-muted)] hover:text-[#9F624D] dark:hover:text-[#D9A796] hover:bg-[var(--bg-hover)] cursor-pointer"
+                    className="min-w-[36px] min-h-[36px] inline-flex items-center justify-center rounded text-[var(--text-muted)] hover:text-[var(--status-danger)] hover:bg-[var(--bg-hover)] cursor-pointer"
                   >
                     <Trash2 className="w-3.5 h-3.5" />
                   </button>

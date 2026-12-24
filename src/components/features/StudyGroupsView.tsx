@@ -22,6 +22,8 @@ import {
   FieldLabel,
   inputBaseClass,
   Modal,
+  PageHeader,
+  ToggleSwitch,
 } from '../ui/Primitives';
 
 export const StudyGroupsView: React.FC = () => {
@@ -83,22 +85,22 @@ export const StudyGroupsView: React.FC = () => {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4 pb-5 border-b border-[var(--border-hairline)]">
-        <h1 className="font-serif-editorial text-3xl text-[var(--text-primary)]">
-          Study Groups
-        </h1>
-
-        <div className="flex flex-wrap items-center gap-2 shrink-0">
-          <Button type="button" variant="secondary" size="sm" onClick={() => setJoinOpen(true)}>
-            <UserPlus className="w-3.5 h-3.5" />
-            <span>Join with Code</span>
-          </Button>
-          <Button type="button" variant="primary" size="sm" onClick={() => setCreateOpen(true)}>
-            <Plus className="w-3.5 h-3.5" />
-            <span>Create Group</span>
-          </Button>
-        </div>
-      </div>
+      <PageHeader
+        eyebrow={`${state.studyGroups.length} ${state.studyGroups.length === 1 ? 'circle' : 'circles'}`}
+        title="Study Groups"
+        actions={
+          <>
+            <Button type="button" variant="secondary" size="sm" onClick={() => setJoinOpen(true)}>
+              <UserPlus className="w-3.5 h-3.5" />
+              <span>Join with Code</span>
+            </Button>
+            <Button type="button" variant="primary" size="sm" onClick={() => setCreateOpen(true)}>
+              <Plus className="w-3.5 h-3.5" />
+              <span>Create Group</span>
+            </Button>
+          </>
+        }
+      />
 
       {/* Privacy & Shared Sync Notice */}
       <div className="rounded-md border border-[var(--border-hairline)] bg-[var(--bg-stone)]/60 px-4 py-3 flex items-start gap-3 text-xs text-[var(--text-secondary)]">
@@ -152,7 +154,7 @@ export const StudyGroupsView: React.FC = () => {
               <section className="rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-6 space-y-5">
                 <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4 pb-4 border-b border-[var(--border-hairline)]">
                   <div>
-                    <h2 className="text-lg font-semibold text-[var(--text-primary)]">
+                    <h2 className="font-serif-editorial text-2xl font-medium text-[var(--text-primary)]">
                       {activeGroup.name}
                     </h2>
                     <p className="mt-1 text-sm text-[var(--text-secondary)]">
@@ -164,7 +166,7 @@ export const StudyGroupsView: React.FC = () => {
                     <button
                       type="button"
                       onClick={() => copyInviteCode(activeGroup.inviteCode)}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border border-[var(--border-strong)] bg-[var(--bg-canvas)] font-mono-tabular text-xs text-[var(--text-primary)] hover:bg-[var(--bg-hover)] cursor-pointer"
+                      className="inline-flex items-center gap-1.5 px-3 min-h-[36px] rounded-md border border-[var(--border-strong)] bg-[var(--bg-canvas)] font-mono-tabular text-xs text-[var(--text-primary)] hover:bg-[var(--bg-hover)] cursor-pointer"
                     >
                       <Copy className="w-3.5 h-3.5" />
                       <span>{activeGroup.inviteCode}</span>
@@ -213,7 +215,7 @@ export const StudyGroupsView: React.FC = () => {
                       </div>
                       <div className="h-2 rounded-full bg-[var(--bg-stone)] overflow-hidden">
                         <div
-                          className="h-full rounded-full bg-[#8B9B83] dark:bg-[#849E92]"
+                          className="h-full rounded-full bg-[var(--accent-sage)] transition-[width] duration-300"
                           style={{ width: `${pct}%` }}
                         />
                       </div>
@@ -221,41 +223,47 @@ export const StudyGroupsView: React.FC = () => {
                   );
                 })()}
 
-                {/* My Privacy Controls in This Group */}
+                {/* My Privacy Controls in This Group (flattened hairline section) */}
                 {(() => {
                   const me = activeGroup.members.find((m) => m.isCurrentUser);
                   if (!me) return null;
                   return (
-                    <div className="rounded-md border border-[var(--border-hairline)] bg-[var(--bg-canvas)] p-4 space-y-2.5">
-                      <p className="text-xs font-medium text-[var(--text-primary)]">
+                    <div className="pt-4 border-t border-[var(--border-hairline)] space-y-3">
+                      <p className="text-xs font-medium text-[var(--text-muted)]">
                         Your Sharing Preferences for This Group
                       </p>
-                      <div className="flex flex-col sm:flex-row sm:items-center gap-4 text-xs text-[var(--text-secondary)]">
-                        <label className="inline-flex items-center gap-2 cursor-pointer">
-                          <input
-                            type="checkbox"
-                            checked={me.shareStatus}
-                            onChange={(e) =>
-                              updateMyGroupPrivacy(activeGroup.id, {
-                                shareStatus: e.target.checked,
-                              })
-                            }
-                            className="accent-[#8B9B83] dark:accent-[#849E92]"
-                          />
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs text-[var(--text-secondary)]">
+                        <label
+                          htmlFor={`grp-share-status-${activeGroup.id}`}
+                          className="flex items-center justify-between gap-3 cursor-pointer"
+                        >
                           <span>Share current study status</span>
-                        </label>
-                        <label className="inline-flex items-center gap-2 cursor-pointer">
-                          <input
-                            type="checkbox"
-                            checked={me.shareDuration}
-                            onChange={(e) =>
+                          <ToggleSwitch
+                            id={`grp-share-status-${activeGroup.id}`}
+                            checked={me.shareStatus}
+                            onChange={(checked) =>
                               updateMyGroupPrivacy(activeGroup.id, {
-                                shareDuration: e.target.checked,
+                                shareStatus: checked,
                               })
                             }
-                            className="accent-[#8B9B83] dark:accent-[#849E92]"
+                            ariaLabel="Share current study status"
                           />
+                        </label>
+                        <label
+                          htmlFor={`grp-share-duration-${activeGroup.id}`}
+                          className="flex items-center justify-between gap-3 cursor-pointer"
+                        >
                           <span>Share today&apos;s study duration</span>
+                          <ToggleSwitch
+                            id={`grp-share-duration-${activeGroup.id}`}
+                            checked={me.shareDuration}
+                            onChange={(checked) =>
+                              updateMyGroupPrivacy(activeGroup.id, {
+                                shareDuration: checked,
+                              })
+                            }
+                            ariaLabel="Share today's study duration"
+                          />
                         </label>
                       </div>
                     </div>
@@ -318,7 +326,7 @@ export const StudyGroupsView: React.FC = () => {
                                   })
                                 }
                                 aria-label={`Remove ${member.name}`}
-                                className="p-1.5 rounded text-[var(--text-muted)] hover:text-[#9F624D] dark:hover:text-[#D9A796] hover:bg-[var(--bg-hover)] cursor-pointer"
+                                className="min-w-[36px] min-h-[36px] inline-flex items-center justify-center rounded text-[var(--text-muted)] hover:text-[var(--status-danger)] hover:bg-[var(--bg-hover)] cursor-pointer"
                               >
                                 <UserMinus className="w-3.5 h-3.5" />
                               </button>
@@ -361,7 +369,7 @@ export const StudyGroupsView: React.FC = () => {
                   <section className="rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-6 space-y-4">
                     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-[var(--border-hairline)]">
                       <div>
-                        <h3 className="text-sm font-medium text-[var(--text-primary)]">
+                        <h3 className="font-serif-editorial text-xl font-medium text-[var(--text-primary)]">
                           Circle Leaderboard
                         </h3>
                         <p className="text-xs text-[var(--text-muted)]">
@@ -379,10 +387,10 @@ export const StudyGroupsView: React.FC = () => {
                           role="tab"
                           aria-selected={leaderboardPeriod === 'today'}
                           onClick={() => setLeaderboardPeriod('today')}
-                          className={`px-3 py-1 rounded text-xs font-medium transition-colors cursor-pointer ${
+                          className={`px-3 py-1 min-h-[32px] rounded border text-xs font-medium transition-colors cursor-pointer ${
                             leaderboardPeriod === 'today'
-                              ? 'bg-[var(--bg-surface)] text-[var(--text-primary)]'
-                              : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                              ? 'bg-[var(--bg-surface)] border-[var(--border-hairline)] text-[var(--text-primary)]'
+                              : 'border-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                           }`}
                         >
                           Today
@@ -392,10 +400,10 @@ export const StudyGroupsView: React.FC = () => {
                           role="tab"
                           aria-selected={leaderboardPeriod === 'weekly'}
                           onClick={() => setLeaderboardPeriod('weekly')}
-                          className={`px-3 py-1 rounded text-xs font-medium transition-colors cursor-pointer ${
+                          className={`px-3 py-1 min-h-[32px] rounded border text-xs font-medium transition-colors cursor-pointer ${
                             leaderboardPeriod === 'weekly'
-                              ? 'bg-[var(--bg-surface)] text-[var(--text-primary)]'
-                              : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                              ? 'bg-[var(--bg-surface)] border-[var(--border-hairline)] text-[var(--text-primary)]'
+                              : 'border-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                           }`}
                         >
                           This Week
@@ -466,7 +474,7 @@ export const StudyGroupsView: React.FC = () => {
                                   <div
                                     className={`h-full rounded-full transition-[width] duration-300 ${
                                       isTop
-                                        ? 'bg-[#8B9B83] dark:bg-[#849E92]'
+                                        ? 'bg-[var(--accent-sage)]'
                                         : 'bg-[var(--border-strong)]'
                                     }`}
                                     style={{ width: `${barWidthPct}%` }}
@@ -510,9 +518,9 @@ export const StudyGroupsView: React.FC = () => {
                 );
               })()}
 
-              {/* Group Activity */}
-              <section className="rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-6">
-                <h3 className="text-sm font-medium text-[var(--text-primary)] pb-3 border-b border-[var(--border-hairline)]">
+              {/* Group Activity (Open-Canvas) */}
+              <section className="pt-1">
+                <h3 className="font-serif-editorial text-xl font-medium text-[var(--text-primary)] pb-3 border-b border-[var(--border-hairline)]">
                   Recent Group Activity
                 </h3>
                 {activeGroup.recentActivity.length === 0 ? (
@@ -684,13 +692,13 @@ const CreateGroupModal: React.FC<{
             />
           </div>
         </div>
-        {error && <p className="text-xs text-[#9F624D] dark:text-[#D9A796]">{error}</p>}
+        {error && <p className="text-xs text-[var(--status-danger)]">{error}</p>}
         <div className="pt-2 flex items-center justify-end gap-2">
-          <Button type="button" variant="secondary" onClick={onClose}>
+          <Button type="button" variant="secondary" disabled={submitting} onClick={onClose}>
             Cancel
           </Button>
-          <Button type="submit" variant="primary">
-            Create Group
+          <Button type="submit" variant="primary" disabled={submitting}>
+            {submitting ? 'Creating...' : 'Create Group'}
           </Button>
         </div>
       </form>
@@ -760,16 +768,16 @@ const JoinGroupModal: React.FC<{
           </p>
         </div>
         {error && (
-          <p className="text-xs text-[#9F624D] dark:text-[#D9A796]" role="alert">
+          <p className="text-xs text-[var(--status-danger)]" role="alert">
             {error}
           </p>
         )}
         <div className="pt-2 flex items-center justify-end gap-2">
-          <Button type="button" variant="secondary" onClick={onClose}>
+          <Button type="button" variant="secondary" disabled={submitting} onClick={onClose}>
             Cancel
           </Button>
-          <Button type="submit" variant="primary">
-            Join Group
+          <Button type="submit" variant="primary" disabled={submitting}>
+            {submitting ? 'Joining...' : 'Join Group'}
           </Button>
         </div>
       </form>

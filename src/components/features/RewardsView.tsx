@@ -3,7 +3,7 @@ import { ArrowRight, Play, ShieldCheck } from 'lucide-react';
 import { useMargin } from '../../context/MarginContext';
 import { SCHOLAR_RANKS, StampDifficulty, StampMotif } from '../../services/rewardsEngine';
 import { formatDisplayDate, formatDurationMinutes } from '../../utils/marginUtils';
-import { Button } from '../ui/Primitives';
+import { Button, PageHeader } from '../ui/Primitives';
 
 type StampFilter = 'all' | 'earned' | 'locked';
 type DifficultyFilter = 'all' | StampDifficulty;
@@ -16,7 +16,7 @@ const DIFFICULTY_META: Record<
   easy: {
     label: 'Easy',
     textClass: 'text-[var(--accent-sage-deep)]',
-    barClass: 'bg-[#8B9B83] dark:bg-[#849E92]',
+    barClass: 'bg-[var(--accent-sage)]',
   },
   medium: {
     label: 'Medium',
@@ -25,8 +25,8 @@ const DIFFICULTY_META: Record<
   },
   hard: {
     label: 'Hard',
-    textClass: 'text-[#9F624D] dark:text-[#D9A796]',
-    barClass: 'bg-[#C48E7A] dark:bg-[#D9A796]',
+    textClass: 'text-[var(--status-danger)]',
+    barClass: 'bg-[var(--status-danger)]',
   },
 };
 
@@ -461,14 +461,15 @@ export const RewardsView: React.FC = () => {
 
   return (
     <div className="space-y-8">
-      <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4 pb-5 border-b border-[var(--border-hairline)]">
-        <h1 className="font-serif-editorial text-3xl text-[var(--text-primary)]">
-          Merits
-        </h1>
-        <p className="font-mono-tabular text-xs text-[var(--text-muted)]">
-          {xp.currentRank.name} · {xp.total.toLocaleString()} XP · {unlockedStampCount}/{stamps.length} stamps
-        </p>
-      </div>
+      <PageHeader
+        eyebrow={`${xp.currentRank.name} · ${unlockedStampCount}/${stamps.length} stamps`}
+        title="Merits"
+        actions={
+          <span className="font-mono-tabular text-xs text-[var(--text-muted)]">
+            {xp.total.toLocaleString()} XP total
+          </span>
+        }
+      />
 
       {/* Top Pair: (1) Focus XP & Scholar Rank  |  (2) Study Streaks & Rest Passes */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
@@ -500,7 +501,7 @@ export const RewardsView: React.FC = () => {
             <div>
               <div className="h-2 w-full rounded-full bg-[var(--bg-stone)] overflow-hidden">
                 <div
-                  className="h-full rounded-full bg-[#8B9B83] dark:bg-[#849E92] transition-[width] duration-300"
+                  className="h-full rounded-full bg-[var(--accent-sage)] transition-[width] duration-300"
                   style={{ width: `${xp.rankProgressPct}%` }}
                 />
               </div>
@@ -663,7 +664,7 @@ export const RewardsView: React.FC = () => {
 
               <div className="h-2 w-full rounded-full bg-[var(--bg-stone)] overflow-hidden">
                 <div
-                  className="h-full rounded-full bg-[#8B9B83] dark:bg-[#849E92] transition-[width] duration-300"
+                  className="h-full rounded-full bg-[var(--accent-sage)] transition-[width] duration-300"
                   style={{ width: `${botanical.progressPct}%` }}
                 />
               </div>
@@ -703,7 +704,7 @@ export const RewardsView: React.FC = () => {
       <section className="space-y-4">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
           <div>
-            <h2 className="text-lg font-semibold tracking-tight text-[var(--text-primary)]">
+            <h2 className="font-serif-editorial text-xl font-medium text-[var(--text-primary)]">
               Study Stamps
             </h2>
             <p className="text-xs text-[var(--text-secondary)]">
@@ -732,10 +733,10 @@ export const RewardsView: React.FC = () => {
                     role="tab"
                     aria-selected={active}
                     onClick={() => setStampFilter(tab.id)}
-                    className={`px-3 py-1.5 rounded text-xs font-medium whitespace-nowrap transition-colors cursor-pointer ${
+                    className={`px-3 py-1.5 min-h-[32px] rounded border text-xs font-medium whitespace-nowrap transition-colors cursor-pointer ${
                       active
-                        ? 'bg-[var(--bg-surface)] text-[var(--text-primary)]'
-                        : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                        ? 'bg-[var(--bg-surface)] border-[var(--border-hairline)] text-[var(--text-primary)]'
+                        : 'border-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                     }`}
                   >
                     {tab.label}
@@ -765,10 +766,10 @@ export const RewardsView: React.FC = () => {
                     role="tab"
                     aria-selected={active}
                     onClick={() => setDifficultyFilter(lvl.id)}
-                    className={`px-2.5 py-1.5 rounded text-xs font-medium whitespace-nowrap transition-colors cursor-pointer ${
+                    className={`px-2.5 py-1.5 min-h-[32px] rounded border text-xs font-medium whitespace-nowrap transition-colors cursor-pointer ${
                       active
-                        ? 'bg-[var(--bg-surface)] text-[var(--text-primary)]'
-                        : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                        ? 'bg-[var(--bg-surface)] border-[var(--border-hairline)] text-[var(--text-primary)]'
+                        : 'border-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                     }`}
                   >
                     {lvl.label}
@@ -816,10 +817,10 @@ export const RewardsView: React.FC = () => {
                     role="tab"
                     aria-selected={active}
                     onClick={() => setCollectionPeriod(period.id)}
-                    className={`px-3 py-1 rounded text-xs font-medium whitespace-nowrap transition-colors cursor-pointer ${
+                    className={`px-3 py-1 min-h-[32px] rounded border text-xs font-medium whitespace-nowrap transition-colors cursor-pointer ${
                       active
-                        ? 'bg-[var(--bg-surface)] text-[var(--text-primary)]'
-                        : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                        ? 'bg-[var(--bg-surface)] border-[var(--border-hairline)] text-[var(--text-primary)]'
+                        : 'border-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                     }`}
                   >
                     {period.label}

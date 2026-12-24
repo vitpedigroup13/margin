@@ -15,7 +15,14 @@ import {
   SUBJECT_COLOR_MAP,
 } from '../../utils/marginUtils';
 import { SubjectFormModal, TaskFormModal } from '../modals/QuickActionModals';
-import { Button, ConfirmDialog, EmptyState, inputBaseClass } from '../ui/Primitives';
+import {
+  Button,
+  ConfirmDialog,
+  EmptyState,
+  inputBaseClass,
+  PageHeader,
+  StatStrip,
+} from '../ui/Primitives';
 
 export const SubjectsView: React.FC = () => {
   const {
@@ -76,105 +83,91 @@ export const SubjectsView: React.FC = () => {
 
     return (
       <div className="space-y-6">
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 pb-5 border-b border-[var(--border-hairline)]">
-          <div className="space-y-2">
-            <button
-              type="button"
-              onClick={() => setSelectedSubjectId(null)}
-              className="inline-flex items-center gap-1.5 text-xs text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer"
-            >
-              <ArrowLeft className="w-3.5 h-3.5" />
-              <span>All Subjects</span>
-            </button>
-            <div className="flex items-center gap-3">
-              <span className={`w-3 h-3 rounded-full shrink-0 ${colorInfo.dotClass}`} />
-              <h1 className="font-serif-editorial text-3xl text-[var(--text-primary)]">
-                {selectedSubject.name}
-              </h1>
-            </div>
-            {selectedSubject.description && (
-              <p className="text-sm text-[var(--text-secondary)] max-w-2xl">
-                {selectedSubject.description}
-              </p>
-            )}
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2 shrink-0">
-            <Button
-              type="button"
-              variant="primary"
-              size="sm"
-              onClick={() => {
-                configureTimer({ subjectId: selectedSubject.id, chapterId: '' });
-                setActiveNav('timer');
-              }}
-            >
-              <Play className="w-3.5 h-3.5" />
-              <span>Study This Subject</span>
-            </Button>
-            <Button
-              type="button"
-              variant="secondary"
-              size="sm"
-              onClick={() => {
-                setEditingSubject(selectedSubject);
-                setSubjectModalOpen(true);
-              }}
-            >
-              <Edit3 className="w-3.5 h-3.5" />
-              <span>Edit</span>
-            </Button>
-            <Button
-              type="button"
-              variant="tertiary"
-              size="sm"
-              onClick={() => setConfirmDeleteSubject(selectedSubject)}
-            >
-              <Trash2 className="w-3.5 h-3.5" />
-              <span>Delete</span>
-            </Button>
-          </div>
+        <div className="space-y-2">
+          <button
+            type="button"
+            onClick={() => setSelectedSubjectId(null)}
+            className="inline-flex items-center gap-1.5 min-h-[32px] text-xs text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer"
+          >
+            <ArrowLeft className="w-3.5 h-3.5" />
+            <span>All Subjects</span>
+          </button>
+          <PageHeader
+            title={
+              <span className="inline-flex items-center gap-3">
+                <span className={`w-3 h-3 rounded-full shrink-0 ${colorInfo.dotClass}`} />
+                <span>{selectedSubject.name}</span>
+              </span>
+            }
+            description={selectedSubject.description || undefined}
+            actions={
+              <>
+                <Button
+                  type="button"
+                  variant="primary"
+                  size="sm"
+                  onClick={() => {
+                    configureTimer({ subjectId: selectedSubject.id, chapterId: '' });
+                    setActiveNav('timer');
+                  }}
+                >
+                  <Play className="w-3.5 h-3.5" />
+                  <span>Study This Subject</span>
+                </Button>
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => {
+                    setEditingSubject(selectedSubject);
+                    setSubjectModalOpen(true);
+                  }}
+                >
+                  <Edit3 className="w-3.5 h-3.5" />
+                  <span>Edit</span>
+                </Button>
+                <Button
+                  type="button"
+                  variant="tertiary"
+                  size="sm"
+                  onClick={() => setConfirmDeleteSubject(selectedSubject)}
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                  <span>Delete</span>
+                </Button>
+              </>
+            }
+          />
         </div>
 
         {/* Summary Strip */}
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-          <div className="rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-4">
-            <p className="text-xs text-[var(--text-muted)]">Syllabus Completion</p>
-            <p className="mt-1 font-mono-tabular text-2xl font-medium text-[var(--text-primary)]">
-              {pct}%
-            </p>
-            <p className="mt-1 font-mono-tabular text-xs text-[var(--text-secondary)]">
-              {completedChapters} of {chapters.length} chapters completed
-            </p>
-          </div>
-
-          <div className="rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-4">
-            <p className="text-xs text-[var(--text-muted)]">Recorded Study Time</p>
-            <p className="mt-1 font-mono-tabular text-2xl font-medium text-[var(--text-primary)]">
-              {formatDurationMinutes(Math.round(totalStudySeconds / 60))}
-            </p>
-            <p className="mt-1 text-xs text-[var(--text-secondary)]">
-              Across {state.studySessions.filter((s) => s.subjectId === selectedSubject.id).length}{' '}
-              sessions
-            </p>
-          </div>
-
-          <div className="rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-4">
-            <p className="text-xs text-[var(--text-muted)]">Related Tasks</p>
-            <p className="mt-1 font-mono-tabular text-2xl font-medium text-[var(--text-primary)]">
-              {subjectTasks.filter((t) => t.status !== 'completed').length}
-            </p>
-            <p className="mt-1 text-xs text-[var(--text-secondary)]">
-              Pending ({subjectTasks.filter((t) => t.status === 'completed').length} completed)
-            </p>
-          </div>
-        </div>
+        <StatStrip
+          columns={3}
+          items={[
+            {
+              label: 'Syllabus Completion',
+              value: `${pct}%`,
+              meta: `${completedChapters} of ${chapters.length} chapters completed`,
+              tone: pct === 100 && chapters.length > 0 ? 'accent' : 'default',
+            },
+            {
+              label: 'Recorded Study Time',
+              value: formatDurationMinutes(Math.round(totalStudySeconds / 60)),
+              meta: `Across ${state.studySessions.filter((s) => s.subjectId === selectedSubject.id).length} sessions`,
+            },
+            {
+              label: 'Related Tasks',
+              value: subjectTasks.filter((t) => t.status !== 'completed').length,
+              meta: `Pending (${subjectTasks.filter((t) => t.status === 'completed').length} completed)`,
+            },
+          ]}
+        />
 
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
           {/* Chapters & Topics */}
           <section className="lg:col-span-7 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-6">
             <div className="pb-4 border-b border-[var(--border-hairline)]">
-              <h2 className="text-lg font-semibold tracking-tight text-[var(--text-primary)]">
+              <h2 className="font-serif-editorial text-xl font-medium text-[var(--text-primary)]">
                 Chapters &amp; Syllabus Topics
               </h2>
             </div>
@@ -208,20 +201,24 @@ export const SubjectsView: React.FC = () => {
                     key={chapter.id}
                     className="py-3 flex items-center justify-between gap-3"
                   >
-                    <div className="flex items-center gap-3 min-w-0 flex-1">
+                    <div className="flex items-center gap-1 min-w-0 flex-1">
                       <button
                         type="button"
                         onClick={() => toggleChapterCompleted(chapter.id)}
                         aria-label={`Mark ${chapter.title} ${
                           chapter.completed ? 'incomplete' : 'completed'
                         }`}
-                        className={`w-4 h-4 rounded border flex items-center justify-center shrink-0 cursor-pointer ${
-                          chapter.completed
-                            ? 'bg-[#8B9B83] border-[#8B9B83] text-white dark:bg-[#849E92] dark:border-[#849E92] dark:text-[#121513]'
-                            : 'border-[var(--border-strong)] hover:border-[var(--accent-sage)]'
-                        }`}
+                        className="-ml-2 min-w-[36px] min-h-[36px] inline-flex items-center justify-center shrink-0 cursor-pointer group"
                       >
-                        {chapter.completed && <Check className="w-3 h-3" />}
+                        <span
+                          className={`w-[18px] h-[18px] rounded border flex items-center justify-center transition-colors ${
+                            chapter.completed
+                              ? 'bg-[var(--accent-sage)] border-[var(--accent-sage)] text-white dark:text-[#121513]'
+                              : 'border-[var(--border-strong)] group-hover:border-[var(--accent-sage)]'
+                          }`}
+                        >
+                          {chapter.completed && <Check className="w-3 h-3" />}
+                        </span>
                       </button>
 
                       {editingChapterId === chapter.id ? (
@@ -273,7 +270,7 @@ export const SubjectsView: React.FC = () => {
                             setEditingChapterTitle(chapter.title);
                           }}
                           aria-label={`Edit ${chapter.title}`}
-                          className="p-1.5 rounded text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] cursor-pointer"
+                          className="min-w-[36px] min-h-[36px] inline-flex items-center justify-center rounded text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] cursor-pointer"
                         >
                           <Edit3 className="w-3.5 h-3.5" />
                         </button>
@@ -281,7 +278,7 @@ export const SubjectsView: React.FC = () => {
                           type="button"
                           onClick={() => setConfirmDeleteChapter(chapter)}
                           aria-label={`Delete ${chapter.title}`}
-                          className="p-1.5 rounded text-[var(--text-muted)] hover:text-[#9F624D] dark:hover:text-[#D9A796] hover:bg-[var(--bg-hover)] cursor-pointer"
+                          className="min-w-[36px] min-h-[36px] inline-flex items-center justify-center rounded text-[var(--text-muted)] hover:text-[var(--status-danger)] hover:bg-[var(--bg-hover)] cursor-pointer"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
                         </button>
@@ -293,11 +290,11 @@ export const SubjectsView: React.FC = () => {
             )}
           </section>
 
-          {/* Related Tasks & Saved Resources */}
+          {/* Related Tasks (Open-Canvas Rail) */}
           <div className="lg:col-span-5 space-y-6">
-            <section className="rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-6">
-              <div className="flex items-center justify-between gap-3 pb-4 border-b border-[var(--border-hairline)]">
-                <h2 className="text-lg font-semibold tracking-tight text-[var(--text-primary)]">
+            <section className="pt-1">
+              <div className="flex items-center justify-between gap-3 pb-3 border-b border-[var(--border-hairline)]">
+                <h2 className="font-serif-editorial text-xl font-medium text-[var(--text-primary)]">
                   Subject Tasks
                 </h2>
                 <Button
@@ -318,18 +315,22 @@ export const SubjectsView: React.FC = () => {
               ) : (
                 <div className="divide-y divide-[var(--border-hairline)]">
                   {subjectTasks.map((task) => (
-                    <div key={task.id} className="py-3 flex items-start gap-3">
+                    <div key={task.id} className="py-3 flex items-start gap-1">
                       <button
                         type="button"
                         onClick={() => toggleTaskCompletion(task.id)}
                         aria-label={`Toggle ${task.title}`}
-                        className={`mt-0.5 w-4 h-4 rounded border flex items-center justify-center shrink-0 cursor-pointer ${
-                          task.status === 'completed'
-                            ? 'bg-[#8B9B83] border-[#8B9B83] text-white dark:bg-[#849E92] dark:text-[#121513]'
-                            : 'border-[var(--border-strong)]'
-                        }`}
+                        className="-ml-2 -mt-1.5 min-w-[36px] min-h-[36px] inline-flex items-center justify-center shrink-0 cursor-pointer group"
                       >
-                        {task.status === 'completed' && <Check className="w-3 h-3" />}
+                        <span
+                          className={`w-[18px] h-[18px] rounded border flex items-center justify-center transition-colors ${
+                            task.status === 'completed'
+                              ? 'bg-[var(--accent-sage)] border-[var(--accent-sage)] text-white dark:text-[#121513]'
+                              : 'border-[var(--border-strong)] group-hover:border-[var(--accent-sage)]'
+                          }`}
+                        >
+                          {task.status === 'completed' && <Check className="w-3 h-3" />}
+                        </span>
                       </button>
                       <div className="min-w-0">
                         <p
@@ -341,7 +342,7 @@ export const SubjectsView: React.FC = () => {
                         >
                           {task.title}
                         </p>
-                        <p className="text-xs text-[var(--text-muted)] font-mono-tabular">
+                        <p className="text-xs text-[var(--text-muted)] font-mono-tabular mt-0.5">
                           {formatDisplayDate(task.deadline)} · {task.priority}
                         </p>
                       </div>
@@ -396,24 +397,24 @@ export const SubjectsView: React.FC = () => {
   // Subjects Index Overview
   return (
     <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4 pb-5 border-b border-[var(--border-hairline)]">
-        <h1 className="font-serif-editorial text-3xl text-[var(--text-primary)]">
-          Subjects
-        </h1>
-
-        <Button
-          type="button"
-          variant="primary"
-          size="sm"
-          onClick={() => {
-            setEditingSubject(null);
-            setSubjectModalOpen(true);
-          }}
-        >
-          <Plus className="w-3.5 h-3.5" />
-          <span>Add Subject</span>
-        </Button>
-      </div>
+      <PageHeader
+        eyebrow={`${state.subjects.length} ${state.subjects.length === 1 ? 'course' : 'courses'} enrolled`}
+        title="Subjects"
+        actions={
+          <Button
+            type="button"
+            variant="primary"
+            size="sm"
+            onClick={() => {
+              setEditingSubject(null);
+              setSubjectModalOpen(true);
+            }}
+          >
+            <Plus className="w-3.5 h-3.5" />
+            <span>Add Subject</span>
+          </Button>
+        }
+      />
 
       {state.subjects.length === 0 ? (
         <EmptyState
@@ -444,7 +445,7 @@ export const SubjectsView: React.FC = () => {
             return (
               <article
                 key={subject.id}
-                className="rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-6 flex flex-col justify-between gap-5 hover:border-[var(--border-strong)] transition-colors"
+                className="card-interactive rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-6 flex flex-col justify-between gap-5"
               >
                 <div>
                   <div className="flex items-start justify-between gap-3">
@@ -456,13 +457,13 @@ export const SubjectsView: React.FC = () => {
                       <button
                         type="button"
                         onClick={() => setSelectedSubjectId(subject.id)}
-                        className="mt-1.5 text-left text-lg font-semibold text-[var(--text-primary)] hover:underline cursor-pointer"
+                        className="mt-1.5 text-left font-serif-editorial text-xl font-medium text-[var(--text-primary)] hover:underline cursor-pointer"
                       >
                         {subject.name}
                       </button>
                     </div>
 
-                    <div className="flex items-center gap-1 shrink-0">
+                    <div className="flex items-center gap-1 shrink-0 -mr-1.5 -mt-1">
                       <button
                         type="button"
                         onClick={() => {
@@ -470,7 +471,7 @@ export const SubjectsView: React.FC = () => {
                           setSubjectModalOpen(true);
                         }}
                         aria-label={`Edit ${subject.name}`}
-                        className="p-1.5 rounded text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] cursor-pointer"
+                        className="min-w-[36px] min-h-[36px] inline-flex items-center justify-center rounded text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] cursor-pointer"
                       >
                         <Edit3 className="w-3.5 h-3.5" />
                       </button>
@@ -478,7 +479,7 @@ export const SubjectsView: React.FC = () => {
                         type="button"
                         onClick={() => setConfirmDeleteSubject(subject)}
                         aria-label={`Delete ${subject.name}`}
-                        className="p-1.5 rounded text-[var(--text-muted)] hover:text-[#9F624D] dark:hover:text-[#D9A796] hover:bg-[var(--bg-hover)] cursor-pointer"
+                        className="min-w-[36px] min-h-[36px] inline-flex items-center justify-center rounded text-[var(--text-muted)] hover:text-[var(--status-danger)] hover:bg-[var(--bg-hover)] cursor-pointer"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
                       </button>

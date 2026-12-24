@@ -1,8 +1,15 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Download, LogIn, LogOut, RotateCcw } from 'lucide-react';
 import { useMargin } from '../../context/MarginContext';
 import { ThemePreference } from '../../types/margin';
-import { Button, ConfirmDialog, FieldLabel, inputBaseClass } from '../ui/Primitives';
+import {
+  Button,
+  ConfirmDialog,
+  FieldLabel,
+  inputBaseClass,
+  PageHeader,
+  ToggleSwitch,
+} from '../ui/Primitives';
 
 export const SettingsView: React.FC = () => {
   const {
@@ -20,20 +27,52 @@ export const SettingsView: React.FC = () => {
   const [institution, setInstitution] = useState(state.profile.institution);
   const [program, setProgram] = useState(state.profile.program);
   const [semester, setSemester] = useState(state.profile.semester);
+  const [profileError, setProfileError] = useState('');
 
   const [dailyGoal, setDailyGoal] = useState(state.preferences.dailyStudyGoalMinutes);
   const [pomoFocus, setPomoFocus] = useState(state.preferences.pomodoroFocusMinutes);
   const [pomoShort, setPomoShort] = useState(state.preferences.pomodoroShortBreakMinutes);
   const [pomoLong, setPomoLong] = useState(state.preferences.pomodoroLongBreakMinutes);
 
+  const [signingOut, setSigningOut] = useState(false);
   const [confirmResetOpen, setConfirmResetOpen] = useState(false);
+
+  useEffect(() => {
+    setName(state.profile.name);
+    setEmail(state.profile.email);
+    setInstitution(state.profile.institution);
+    setProgram(state.profile.program);
+    setSemester(state.profile.semester);
+    setProfileError('');
+  }, [
+    state.profile.name,
+    state.profile.email,
+    state.profile.institution,
+    state.profile.program,
+    state.profile.semester,
+  ]);
+
+  useEffect(() => {
+    setDailyGoal(state.preferences.dailyStudyGoalMinutes);
+    setPomoFocus(state.preferences.pomodoroFocusMinutes);
+    setPomoShort(state.preferences.pomodoroShortBreakMinutes);
+    setPomoLong(state.preferences.pomodoroLongBreakMinutes);
+  }, [
+    state.preferences.dailyStudyGoalMinutes,
+    state.preferences.pomodoroFocusMinutes,
+    state.preferences.pomodoroShortBreakMinutes,
+    state.preferences.pomodoroLongBreakMinutes,
+  ]);
 
   const handleSaveProfile = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!name.trim()) return;
+    if (!name.trim()) {
+      setProfileError('Full name is required.');
+      return;
+    }
+    setProfileError('');
     updateProfile({
       name: name.trim(),
-      email: email.trim(),
       institution: institution.trim(),
       program: program.trim(),
       semester: semester.trim(),
@@ -42,12 +81,30 @@ export const SettingsView: React.FC = () => {
 
   const handleSaveTimerPrefs = (e: React.FormEvent) => {
     e.preventDefault();
+    const clampedGoal = Math.max(15, Math.min(720, Math.round(Number(dailyGoal) || 180)));
+    const clampedFocus = Math.max(5, Math.min(120, Math.round(Number(pomoFocus) || 25)));
+    const clampedShort = Math.max(1, Math.min(30, Math.round(Number(pomoShort) || 5)));
+    const clampedLong = Math.max(5, Math.min(60, Math.round(Number(pomoLong) || 15)));
+    setDailyGoal(clampedGoal);
+    setPomoFocus(clampedFocus);
+    setPomoShort(clampedShort);
+    setPomoLong(clampedLong);
     updatePreferences({
-      dailyStudyGoalMinutes: Math.max(15, Math.min(720, dailyGoal)),
-      pomodoroFocusMinutes: Math.max(5, Math.min(120, pomoFocus)),
-      pomodoroShortBreakMinutes: Math.max(1, Math.min(30, pomoShort)),
-      pomodoroLongBreakMinutes: Math.max(5, Math.min(60, pomoLong)),
+      dailyStudyGoalMinutes: clampedGoal,
+      pomodoroFocusMinutes: clampedFocus,
+      pomodoroShortBreakMinutes: clampedShort,
+      pomodoroLongBreakMinutes: clampedLong,
     });
+  };
+
+  const handleToggleSession = async () => {
+    if (signingOut) return;
+    setSigningOut(true);
+    try {
+      await toggleDemoSignIn();
+    } finally {
+      setSigningOut(false);
+    }
   };
 
   const handleExportJson = () => {
@@ -69,14 +126,13 @@ export const SettingsView: React.FC = () => {
 
   return (
     <div className="space-y-8 max-w-3xl">
-      <div className="pb-5 border-b border-[var(--border-hairline)]">
-        <h1 className="font-serif-editorial text-3xl text-[var(--text-primary)]">
-          Account &amp; Settings
-        </h1>
-      </div>
+      <PageHeader
+        eyebrow={state.profile.isDemoSignedIn ? state.profile.email : 'Signed out'}
+        title="Account & Settings"
+      />
 
       {/* Account Session State */}
-      <section className="rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <section className="rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-5 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <p className="text-sm font-medium text-[var(--text-primary)]">
             Active Account Session
@@ -93,17 +149,20 @@ export const SettingsView: React.FC = () => {
             type="button"
             variant={state.profile.isDemoSignedIn ? 'secondary' : 'primary'}
             size="sm"
-            onClick={toggleDemoSignIn}
+            disabled={signingOut}
+            onClick={() => {
+              void handleToggleSession();
+            }}
           >
             {state.profile.isDemoSignedIn ? (
               <>
                 <LogOut className="w-3.5 h-3.5" />
-                <span>Log Out</span>
+                <span>{signingOut ? 'Logging out...' : 'Log Out'}</span>
               </>
             ) : (
               <>
                 <LogIn className="w-3.5 h-3.5" />
-                <span>Resume Demo Session</span>
+                <span>{signingOut ? 'Signing in...' : 'Resume Demo Session'}</span>
               </>
             )}
           </Button>
@@ -111,8 +170,8 @@ export const SettingsView: React.FC = () => {
       </section>
 
       {/* Profile Editing */}
-      <section className="rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-6">
-        <h2 className="text-lg font-semibold tracking-tight text-[var(--text-primary)] pb-4 border-b border-[var(--border-hairline)]">
+      <section className="pb-8 border-b border-[var(--border-hairline)]">
+        <h2 className="font-serif-editorial text-xl font-medium text-[var(--text-primary)] pb-3">
           Profile Details
         </h2>
         <form onSubmit={handleSaveProfile} className="mt-4 space-y-4">
@@ -172,6 +231,12 @@ export const SettingsView: React.FC = () => {
             </div>
           </div>
 
+          {profileError && (
+            <p className="text-xs text-[var(--status-danger)]" role="alert">
+              {profileError}
+            </p>
+          )}
+
           <div className="pt-2 flex justify-end">
             <Button type="submit" variant="primary" size="sm">
               Save Profile
@@ -181,8 +246,8 @@ export const SettingsView: React.FC = () => {
       </section>
 
       {/* Appearance */}
-      <section className="rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-6 space-y-4">
-        <h2 className="text-lg font-semibold tracking-tight text-[var(--text-primary)] pb-3 border-b border-[var(--border-hairline)]">
+      <section className="pb-8 border-b border-[var(--border-hairline)] space-y-4">
+        <h2 className="font-serif-editorial text-xl font-medium text-[var(--text-primary)]">
           Theme Preferences
         </h2>
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
@@ -193,10 +258,10 @@ export const SettingsView: React.FC = () => {
                 key={opt.id}
                 type="button"
                 onClick={() => setThemePreference(opt.id)}
-                className={`text-left rounded-md border p-4 transition-colors cursor-pointer ${
+                className={`text-left rounded-md border px-4 py-3.5 min-h-[44px] transition-colors cursor-pointer ${
                   active
-                    ? 'border-[var(--text-primary)] bg-[var(--bg-hover)]/70'
-                    : 'border-[var(--border-hairline)] hover:bg-[var(--bg-hover)]/40'
+                    ? 'border-[var(--text-primary)] bg-[var(--bg-surface)]'
+                    : 'border-[var(--border-hairline)] bg-[var(--bg-surface)]/45 hover:bg-[var(--bg-surface)]'
                 }`}
               >
                 <p className="text-sm font-medium text-[var(--text-primary)]">{opt.label}</p>
@@ -207,8 +272,8 @@ export const SettingsView: React.FC = () => {
       </section>
 
       {/* Timer & Study Goal Preferences */}
-      <section className="rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-6">
-        <h2 className="text-lg font-semibold tracking-tight text-[var(--text-primary)] pb-4 border-b border-[var(--border-hairline)]">
+      <section className="pb-8 border-b border-[var(--border-hairline)]">
+        <h2 className="font-serif-editorial text-xl font-medium text-[var(--text-primary)] pb-3">
           Timer &amp; Study Goal Preferences
         </h2>
         <form onSubmit={handleSaveTimerPrefs} className="mt-4 space-y-4">
@@ -273,58 +338,69 @@ export const SettingsView: React.FC = () => {
       </section>
 
       {/* Notifications & Privacy */}
-      <section className="rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-6 space-y-4">
-        <h2 className="text-lg font-semibold tracking-tight text-[var(--text-primary)] pb-3 border-b border-[var(--border-hairline)]">
+      <section className="pb-8 border-b border-[var(--border-hairline)] space-y-4">
+        <h2 className="font-serif-editorial text-xl font-medium text-[var(--text-primary)]">
           Notifications &amp; Privacy
         </h2>
 
-        <div className="space-y-3 text-sm">
-          <label className="flex items-center justify-between gap-4 cursor-pointer">
+        <div className="divide-y divide-[var(--border-hairline)] text-sm">
+          <div className="flex items-center justify-between gap-4 py-3.5 first:pt-1">
             <div>
               <p className="text-[var(--text-primary)]">Session completion alerts</p>
               <p className="text-xs text-[var(--text-secondary)]">
                 Show a subtle notification when a timed focus or break interval ends
               </p>
             </div>
-            <input
-              type="checkbox"
+            <ToggleSwitch
               checked={state.preferences.notifySessionComplete}
-              onChange={(e) => updatePreferences({ notifySessionComplete: e.target.checked })}
-              className="accent-[#8B9B83] dark:accent-[#849E92]"
+              onChange={(checked) => updatePreferences({ notifySessionComplete: checked })}
+              ariaLabel="Session completion alerts"
             />
-          </label>
+          </div>
 
-          <label className="flex items-center justify-between gap-4 cursor-pointer">
+          <div className="flex items-center justify-between gap-4 py-3.5">
+            <div>
+              <p className="text-[var(--text-primary)]">Daily goal completion alert</p>
+              <p className="text-xs text-[var(--text-secondary)]">
+                Show a brief acknowledgement once you reach today&apos;s study goal
+              </p>
+            </div>
+            <ToggleSwitch
+              checked={state.preferences.notifyDailyGoal}
+              onChange={(checked) => updatePreferences({ notifyDailyGoal: checked })}
+              ariaLabel="Daily goal completion alert"
+            />
+          </div>
+
+          <div className="flex items-center justify-between gap-4 py-3.5">
             <div>
               <p className="text-[var(--text-primary)]">Witty encouraging margin notes</p>
               <p className="text-xs text-[var(--text-secondary)]">
                 Show brief personal encouragement after finishing sessions, tasks, chapters, or joining groups
               </p>
             </div>
-            <input
-              type="checkbox"
+            <ToggleSwitch
               checked={state.preferences.showEncouragingNotes !== false}
-              onChange={(e) => updatePreferences({ showEncouragingNotes: e.target.checked })}
-              className="accent-[#8B9B83] dark:accent-[#849E92]"
+              onChange={(checked) => updatePreferences({ showEncouragingNotes: checked })}
+              ariaLabel="Witty encouraging margin notes"
             />
-          </label>
+          </div>
 
-          <label className="flex items-center justify-between gap-4 cursor-pointer">
+          <div className="flex items-center justify-between gap-4 py-3.5">
             <div>
               <p className="text-[var(--text-primary)]">Exam countdown highlights</p>
               <p className="text-xs text-[var(--text-secondary)]">
                 Highlight upcoming examinations within 5 days on your dashboard
               </p>
             </div>
-            <input
-              type="checkbox"
+            <ToggleSwitch
               checked={state.preferences.notifyExamReminders}
-              onChange={(e) => updatePreferences({ notifyExamReminders: e.target.checked })}
-              className="accent-[#8B9B83] dark:accent-[#849E92]"
+              onChange={(checked) => updatePreferences({ notifyExamReminders: checked })}
+              ariaLabel="Exam countdown highlights"
             />
-          </label>
+          </div>
 
-          <label className="flex items-center justify-between gap-4 cursor-pointer">
+          <div className="flex items-center justify-between gap-4 py-3.5 last:pb-1">
             <div>
               <p className="text-[var(--text-primary)]">
                 Default: Share live study status in new groups
@@ -333,21 +409,18 @@ export const SettingsView: React.FC = () => {
                 Duration remains hidden by default unless explicitly opted in
               </p>
             </div>
-            <input
-              type="checkbox"
+            <ToggleSwitch
               checked={state.preferences.defaultShareGroupStatus}
-              onChange={(e) =>
-                updatePreferences({ defaultShareGroupStatus: e.target.checked })
-              }
-              className="accent-[#8B9B83] dark:accent-[#849E92]"
+              onChange={(checked) => updatePreferences({ defaultShareGroupStatus: checked })}
+              ariaLabel="Default share live study status in new groups"
             />
-          </label>
+          </div>
         </div>
       </section>
 
       {/* Data Management */}
-      <section className="rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-6 space-y-4">
-        <h2 className="text-lg font-semibold tracking-tight text-[var(--text-primary)] pb-3 border-b border-[var(--border-hairline)]">
+      <section className="space-y-4">
+        <h2 className="font-serif-editorial text-xl font-medium text-[var(--text-primary)]">
           Data &amp; Workspace Sync
         </h2>
         <div className="flex flex-wrap items-center gap-3">

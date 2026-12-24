@@ -7,8 +7,9 @@ import React, {
   useRef,
   useState,
 } from 'react';
+import { flushSync } from 'react-dom';
 import { createDemoWorkspace as createSeedWorkspace } from '../services/workspaceDefaults';
-import { getAuthToken, marginApi } from '../services/apiClient';
+import { ApiError, marginApi, setUnauthorizedHandler } from '../services/apiClient';
 import {
   AcademicResource,
   ActiveTimerState,
@@ -56,7 +57,13 @@ export interface HighlightedItem {
   id: string;
 }
 
+export type AuthStatus = 'loading' | 'authenticated' | 'unauthenticated' | 'error';
+
 interface MarginContextValue {
+  authStatus: AuthStatus;
+  authError: string | null;
+  retryAuthSession: () => Promise<void>;
+  clearAuthErrorToSignIn: () => void;
   state: WorkspaceState;
   activeNav: NavSection;
   setActiveNav: (nav: NavSection) => void;
@@ -78,7 +85,7 @@ interface MarginContextValue {
 
   // Theme
   resolvedTheme: 'light' | 'dark';
-  setThemePreference: (theme: ThemePreference) => void;
+  setThemePreference: (theme: ThemePreference, origin?: { x: number; y: number }) => void;
 
   // Profile, Preferences & Auth
   updateProfile: (patch: Partial<UserProfile>) => void;
@@ -225,6 +232,8 @@ function buildWorkspaceSyncKey(s: WorkspaceState): string {
 }
 
 export const MarginProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const [authStatus, setAuthStatus] = useState<AuthStatus>('loading');
+  const [authError, setAuthError] = useState<string | null>(null);
   const [state, setState] = useState<WorkspaceState>(() => createSignedOutState());
   const [activeNav, setActiveNav] = useState<NavSection>('dashboard');
   const [selectedSubjectId, setSelectedSubjectId] = useState<string | null>(null);
@@ -239,15 +248,51 @@ export const MarginProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       : false
   );
 
+  const authStatusRef = useRef<AuthStatus>(authStatus);
+  authStatusRef.current = authStatus;
+  const didBootstrapAuthRef = useRef(false);
+  const bootstrapInFlightRef = useRef(false);
+
   const stateRef = useRef(state);
   stateRef.current = state;
   const lastSyncedKeyRef = useRef<string>('');
   const syncTimeoutRef = useRef<number | null>(null);
+  const lastSyncErrorToastAtRef = useRef<number>(0);
+  const dailyGoalNotifiedDateRef = useRef<string | null>(null);
+  const pushToastRef = useRef<
+    (message: string, actionLabel?: string, onAction?: () => void) => void
+  >(() => {});
 
-  // Debounce-sync authenticated workspace mutations to SQLite backend
+  const performWorkspaceSync = useCallback(async (forceRetry = false) => {
+    const snapshot = stateRef.current;
+    if (authStatusRef.current !== 'authenticated' || !snapshot.profile.isDemoSignedIn) return;
+    const syncKey = buildWorkspaceSyncKey(snapshot);
+    if (!forceRetry && syncKey === lastSyncedKeyRef.current) return;
+    lastSyncedKeyRef.current = syncKey;
+    try {
+      await marginApi.saveWorkspace(snapshot);
+    } catch (err) {
+      if (lastSyncedKeyRef.current === syncKey) {
+        lastSyncedKeyRef.current = '';
+      }
+      console.error('Workspace sync failed:', err);
+      const now = Date.now();
+      if (forceRetry || now - lastSyncErrorToastAtRef.current > 15_000) {
+        lastSyncErrorToastAtRef.current = now;
+        pushToastRef.current(
+          'Changes could not sync to the server. Check your connection.',
+          'Retry',
+          () => {
+            void performWorkspaceSync(true);
+          }
+        );
+      }
+    }
+  }, []);
+
+  // Debounce-sync authenticated workspace mutations to server backend
   useEffect(() => {
-    const token = getAuthToken();
-    if (!token || !state.profile.isDemoSignedIn) return;
+    if (authStatus !== 'authenticated' || !state.profile.isDemoSignedIn) return;
 
     const currentKey = buildWorkspaceSyncKey(state);
     if (currentKey === lastSyncedKeyRef.current) return;
@@ -258,13 +303,7 @@ export const MarginProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
     syncTimeoutRef.current = window.setTimeout(() => {
       syncTimeoutRef.current = null;
-      const snapshot = stateRef.current;
-      if (!getAuthToken() || !snapshot.profile.isDemoSignedIn) return;
-      const syncKey = buildWorkspaceSyncKey(snapshot);
-      lastSyncedKeyRef.current = syncKey;
-      marginApi.saveWorkspace(snapshot).catch((err) => {
-        console.error('Workspace sync failed:', err);
-      });
+      void performWorkspaceSync(false);
     }, 400);
 
     return () => {
@@ -273,7 +312,7 @@ export const MarginProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         syncTimeoutRef.current = null;
       }
     };
-  }, [state]);
+  }, [state, authStatus, performWorkspaceSync]);
 
   // Listen to OS system theme changes
   useEffect(() => {
@@ -310,6 +349,119 @@ export const MarginProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     window.setTimeout(() => {
       setToasts((prev) => prev.filter((t) => t.id !== id));
     }, 4500);
+  }, []);
+  pushToastRef.current = pushToast;
+
+  const maybePostGroupActivity = useCallback((activityText: string) => {
+    const current = stateRef.current;
+    if (authStatusRef.current !== 'authenticated') return;
+    const hasSharedGroup = current.studyGroups.some((g) =>
+      g.members.some((m) => m.isCurrentUser && m.shareStatus)
+    );
+    if (!hasSharedGroup) return;
+    marginApi
+      .postGroupActivity(activityText)
+      .then((groupsRes) => {
+        setState((prev) => ({
+          ...prev,
+          studyGroups: groupsRes.studyGroups,
+          joinableDirectoryGroups: groupsRes.directoryGroups,
+        }));
+      })
+      .catch(() => {
+        // Activity feed update is non-blocking
+      });
+  }, []);
+
+  const maybeNotifyDailyGoal = useCallback(
+    (prevTodaySeconds: number, addedSeconds: number, alreadyCelebrated: boolean) => {
+      const current = stateRef.current;
+      const goalMinutes = current.preferences.dailyStudyGoalMinutes;
+      if (goalMinutes <= 0) return;
+      const todayISO = getTodayISO();
+      const prevMins = Math.round(prevTodaySeconds / 60);
+      const nextMins = Math.round((prevTodaySeconds + addedSeconds) / 60);
+      if (
+        prevMins < goalMinutes &&
+        nextMins >= goalMinutes &&
+        dailyGoalNotifiedDateRef.current !== todayISO
+      ) {
+        dailyGoalNotifiedDateRef.current = todayISO;
+        if (current.preferences.notifyDailyGoal && !alreadyCelebrated) {
+          pushToast(`Daily study goal reached (${goalMinutes} min).`);
+        }
+      }
+    },
+    [pushToast]
+  );
+
+  const handleSessionExpired = useCallback(() => {
+    if (syncTimeoutRef.current !== null) {
+      window.clearTimeout(syncTimeoutRef.current);
+      syncTimeoutRef.current = null;
+    }
+    const wasAuthenticated = authStatusRef.current === 'authenticated';
+    authStatusRef.current = 'unauthenticated';
+    lastSyncedKeyRef.current = '';
+    setAuthStatus('unauthenticated');
+    setAuthError(null);
+    setState(createSignedOutState());
+    setSelectedSubjectId(null);
+    setActiveNav('dashboard');
+    if (wasAuthenticated) {
+      pushToast('Your session expired. Please sign in again.');
+    }
+  }, [pushToast]);
+
+  useEffect(() => {
+    setUnauthorizedHandler(handleSessionExpired);
+    return () => setUnauthorizedHandler(null);
+  }, [handleSessionExpired]);
+
+  const bootstrapAuthSession = useCallback(async () => {
+    if (bootstrapInFlightRef.current) return;
+    bootstrapInFlightRef.current = true;
+    authStatusRef.current = 'loading';
+    setAuthStatus('loading');
+    setAuthError(null);
+
+    try {
+      await marginApi.getMe();
+      const hydrated = await marginApi.getWorkspace();
+      lastSyncedKeyRef.current = buildWorkspaceSyncKey(hydrated.workspace);
+      setState(hydrated.workspace);
+      authStatusRef.current = 'authenticated';
+      setAuthStatus('authenticated');
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 401) {
+        lastSyncedKeyRef.current = '';
+        setState(createSignedOutState());
+        authStatusRef.current = 'unauthenticated';
+        setAuthStatus('unauthenticated');
+      } else {
+        const message =
+          err instanceof Error ? err.message : 'Unable to verify your session right now.';
+        setAuthError(message);
+        authStatusRef.current = 'error';
+        setAuthStatus('error');
+      }
+    } finally {
+      bootstrapInFlightRef.current = false;
+    }
+  }, []);
+
+  useEffect(() => {
+    if (didBootstrapAuthRef.current) return;
+    didBootstrapAuthRef.current = true;
+    void bootstrapAuthSession();
+  }, [bootstrapAuthSession]);
+
+  const clearAuthErrorToSignIn = useCallback(() => {
+    setAuthError(null);
+    lastSyncedKeyRef.current = '';
+    setState(createSignedOutState());
+    authStatusRef.current = 'unauthenticated';
+    setAuthStatus('unauthenticated');
   }, []);
 
   const dismissEncouragingMoment = useCallback(() => {
@@ -406,19 +558,21 @@ export const MarginProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       const t = state.activeTimer;
       if (t.phase === 'focus') {
         const subj = state.subjects.find((s) => s.id === t.subjectId)?.name;
-        const durationMinutes = Math.max(
-          1,
-          Math.round((t.lastCompletedDurationSeconds ?? Math.round(t.targetDurationMs / 1000)) / 60)
-        );
+        const durationSeconds = t.lastCompletedDurationSeconds ?? Math.round(t.targetDurationMs / 1000);
+        const durationMinutes = Math.max(1, Math.round(durationSeconds / 60));
         const todayISO = getTodayISO();
-        const todayMins = Math.round(
-          state.studySessions
-            .filter((s) => s.startedAt.slice(0, 10) === todayISO)
-            .reduce((sum, s) => sum + s.durationSeconds, 0) / 60
-        );
+        const todaySecs = state.studySessions
+          .filter((s) => s.startedAt.slice(0, 10) === todayISO)
+          .reduce((sum, s) => sum + s.durationSeconds, 0);
+        const prevTodaySecs = Math.max(0, todaySecs - durationSeconds);
+        const todayMins = Math.round(todaySecs / 60);
         const goalMetToday =
           state.preferences.dailyStudyGoalMinutes > 0 &&
           todayMins >= state.preferences.dailyStudyGoalMinutes;
+
+        const celebratedWithMoment =
+          Boolean(state.preferences.notifySessionComplete) &&
+          state.preferences.showEncouragingNotes !== false;
 
         if (state.preferences.notifySessionComplete) {
           triggerMoment(
@@ -427,6 +581,13 @@ export const MarginProvider: React.FC<{ children: React.ReactNode }> = ({ childr
             'Study session completed and recorded.'
           );
         }
+
+        maybeNotifyDailyGoal(prevTodaySecs, durationSeconds, celebratedWithMoment && goalMetToday);
+
+        const activityText = subj
+          ? `Completed a ${durationMinutes}-minute focus session on ${subj}`
+          : `Completed a ${durationMinutes}-minute focus session`;
+        maybePostGroupActivity(activityText);
       } else if (state.preferences.notifySessionComplete) {
         triggerMoment('break_completed', {}, 'Break interval completed.');
       }
@@ -437,8 +598,11 @@ export const MarginProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     state.subjects,
     state.studySessions,
     state.preferences.notifySessionComplete,
+    state.preferences.showEncouragingNotes,
     state.preferences.dailyStudyGoalMinutes,
     triggerMoment,
+    maybeNotifyDailyGoal,
+    maybePostGroupActivity,
   ]);
 
   // Run reconciliation on mount + interval when running + visibilitychange
@@ -471,12 +635,82 @@ export const MarginProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     return Math.max(0, state.activeTimer.targetDurationMs - timerElapsedMs);
   }, [state.activeTimer.mode, state.activeTimer.targetDurationMs, timerElapsedMs]);
 
-  const setThemePreference = useCallback((theme: ThemePreference) => {
-    setState((prev) => ({
-      ...prev,
-      preferences: { ...prev.preferences, theme },
-    }));
-  }, []);
+  const setThemePreference = useCallback(
+    (theme: ThemePreference, origin?: { x: number; y: number }) => {
+      const nextResolved: 'light' | 'dark' =
+        theme === 'system'
+          ? typeof window !== 'undefined' &&
+            window.matchMedia?.('(prefers-color-scheme: dark)').matches
+            ? 'dark'
+            : 'light'
+          : theme;
+
+      const applyTheme = () => {
+        const root = document.documentElement;
+        if (nextResolved === 'dark') {
+          root.classList.add('dark');
+        } else {
+          root.classList.remove('dark');
+        }
+        setState((prev) => ({
+          ...prev,
+          preferences: { ...prev.preferences, theme },
+        }));
+      };
+
+      const prefersReduced =
+        typeof window !== 'undefined' &&
+        window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+      const startViewTransition =
+        typeof document !== 'undefined'
+          ? (
+              document as Document & {
+                startViewTransition?: (cb: () => void) => { ready: Promise<void> };
+              }
+            ).startViewTransition
+          : undefined;
+
+      if (!startViewTransition || prefersReduced || nextResolved === resolvedTheme) {
+        applyTheme();
+        return;
+      }
+
+      const x = origin?.x ?? window.innerWidth - 48;
+      const y = origin?.y ?? 32;
+      const endRadius = Math.hypot(
+        Math.max(x, window.innerWidth - x),
+        Math.max(y, window.innerHeight - y)
+      );
+
+      try {
+        const transition = startViewTransition.call(document, () => {
+          flushSync(applyTheme);
+        });
+        transition.ready
+          .then(() => {
+            document.documentElement.animate(
+              {
+                clipPath: [
+                  `circle(0px at ${x}px ${y}px)`,
+                  `circle(${endRadius}px at ${x}px ${y}px)`,
+                ],
+              },
+              {
+                duration: 500,
+                easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
+                pseudoElement: '::view-transition-new(root)',
+              }
+            );
+          })
+          .catch(() => {
+            // Animation aborted or unsupported — theme is already applied
+          });
+      } catch {
+        applyTheme();
+      }
+    },
+    [resolvedTheme]
+  );
 
   const updateProfile = useCallback(
     (patch: Partial<UserProfile>) => {
@@ -504,6 +738,9 @@ export const MarginProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     (workspace: WorkspaceState, message: string) => {
       lastSyncedKeyRef.current = buildWorkspaceSyncKey(workspace);
       setState(workspace);
+      authStatusRef.current = 'authenticated';
+      setAuthStatus('authenticated');
+      setAuthError(null);
       setSelectedSubjectId(null);
       setActiveNav('dashboard');
       pushToast(message);
@@ -540,7 +777,7 @@ export const MarginProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   }, [applyAuthenticatedSession]);
 
   const toggleDemoSignIn = useCallback(async () => {
-    if (stateRef.current.profile.isDemoSignedIn && getAuthToken()) {
+    if (authStatusRef.current === 'authenticated' && stateRef.current.profile.isDemoSignedIn) {
       if (syncTimeoutRef.current !== null) {
         window.clearTimeout(syncTimeoutRef.current);
         syncTimeoutRef.current = null;
@@ -550,7 +787,14 @@ export const MarginProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       } catch {
         // Proceed with sign out even if final flush fails
       }
-      await marginApi.logout();
+      try {
+        await marginApi.logout();
+      } catch {
+        // Ensure local sign-out completes cleanly even on network failure
+      }
+      authStatusRef.current = 'unauthenticated';
+      setAuthStatus('unauthenticated');
+      setAuthError(null);
       lastSyncedKeyRef.current = '';
       setState(createSignedOutState());
       setSelectedSubjectId(null);
@@ -563,17 +807,22 @@ export const MarginProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   }, [pushToast, signInAsDemo]);
 
   const resetDemoWorkspace = useCallback(async () => {
-    if (!getAuthToken()) return;
+    if (authStatusRef.current !== 'authenticated') return;
     if (syncTimeoutRef.current !== null) {
       window.clearTimeout(syncTimeoutRef.current);
       syncTimeoutRef.current = null;
     }
-    const fresh = await marginApi.resetWorkspace();
-    resetWittyMessageHistory();
-    lastSyncedKeyRef.current = buildWorkspaceSyncKey(fresh);
-    setState(fresh);
-    setSelectedSubjectId(null);
-    pushToast('Workspace restored.');
+    try {
+      const fresh = await marginApi.resetWorkspace();
+      resetWittyMessageHistory();
+      lastSyncedKeyRef.current = buildWorkspaceSyncKey(fresh);
+      dailyGoalNotifiedDateRef.current = null;
+      setState(fresh);
+      setSelectedSubjectId(null);
+      pushToast('Workspace restored.');
+    } catch (err) {
+      pushToast(err instanceof Error ? err.message : 'Unable to reset workspace right now.');
+    }
   }, [pushToast]);
 
   // Subjects & Chapters
@@ -1058,6 +1307,7 @@ export const MarginProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         totalTodayMins >= current.preferences.dailyStudyGoalMinutes;
 
       const mins = Math.max(1, Math.round(durationSeconds / 60));
+      const celebratedWithMoment = current.preferences.showEncouragingNotes !== false;
       triggerMoment(
         'session_completed',
         {
@@ -1067,24 +1317,14 @@ export const MarginProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         },
         'Study session saved to history.'
       );
+      maybeNotifyDailyGoal(prevTodaySecs, durationSeconds, celebratedWithMoment && goalMetToday);
 
-      if (getAuthToken() && current.studyGroups.length > 0) {
-        const activityText = subj
-          ? `Completed a ${mins}-minute focus session on ${subj}`
-          : `Completed a ${mins}-minute focus session`;
-        marginApi
-          .postGroupActivity(activityText)
-          .then((groupsRes) => {
-            setState((prev) => ({
-              ...prev,
-              studyGroups: groupsRes.studyGroups,
-              joinableDirectoryGroups: groupsRes.directoryGroups,
-            }));
-          })
-          .catch(() => {});
-      }
+      const activityText = subj
+        ? `Completed a ${mins}-minute focus session on ${subj}`
+        : `Completed a ${mins}-minute focus session`;
+      maybePostGroupActivity(activityText);
     }
-  }, [triggerMoment]);
+  }, [triggerMoment, maybeNotifyDailyGoal, maybePostGroupActivity]);
 
   const resetTimer = useCallback(() => {
     setState((prev) => ({
@@ -1168,22 +1408,39 @@ export const MarginProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
   const addManualStudySession = useCallback(
     (input: Omit<StudySessionRecord, 'id'>) => {
+      const current = stateRef.current;
       const rec: StudySessionRecord = { ...input, id: createId('ss') };
-      const subj = stateRef.current.subjects.find((s) => s.id === input.subjectId)?.name;
+      const subj = current.subjects.find((s) => s.id === input.subjectId)?.name;
+      const todayISO = getTodayISO();
+      const isToday = input.startedAt.slice(0, 10) === todayISO;
+      const prevTodaySecs = isToday
+        ? current.studySessions
+            .filter((s) => s.startedAt.slice(0, 10) === todayISO)
+            .reduce((sum, s) => sum + s.durationSeconds, 0)
+        : 0;
+
       setState((prev) => ({
         ...prev,
         studySessions: [rec, ...prev.studySessions],
       }));
+      const mins = Math.max(1, Math.round(input.durationSeconds / 60));
       triggerMoment(
         'session_logged',
         {
           subjectName: subj,
-          durationMinutes: Math.max(1, Math.round(input.durationSeconds / 60)),
+          durationMinutes: mins,
         },
         'Study session logged.'
       );
+      if (isToday) {
+        maybeNotifyDailyGoal(prevTodaySecs, input.durationSeconds, false);
+        const activityText = subj
+          ? `Logged a ${mins}-minute study session on ${subj}`
+          : `Logged a ${mins}-minute study session`;
+        maybePostGroupActivity(activityText);
+      }
     },
-    [triggerMoment]
+    [triggerMoment, maybeNotifyDailyGoal, maybePostGroupActivity]
   );
 
   const updateStudySession = useCallback(
@@ -1264,7 +1521,7 @@ export const MarginProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
   // Study Groups (Server-backed SQLite shared circles)
   const refreshStudyGroups = useCallback(async () => {
-    if (!getAuthToken()) return;
+    if (authStatusRef.current !== 'authenticated') return;
     try {
       const groupsRes = await marginApi.getGroups();
       setState((prev) => ({
@@ -1278,10 +1535,14 @@ export const MarginProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   }, []);
 
   useEffect(() => {
-    if (activeNav === 'groups' && state.profile.isDemoSignedIn && getAuthToken()) {
+    if (
+      activeNav === 'groups' &&
+      authStatus === 'authenticated' &&
+      state.profile.isDemoSignedIn
+    ) {
       refreshStudyGroups();
     }
-  }, [activeNav, state.profile.isDemoSignedIn, refreshStudyGroups]);
+  }, [activeNav, authStatus, state.profile.isDemoSignedIn, refreshStudyGroups]);
 
   const createStudyGroup = useCallback(
     async (input: {
@@ -1337,13 +1598,17 @@ export const MarginProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
   const leaveStudyGroup = useCallback(
     async (groupId: string) => {
-      const res = await marginApi.leaveGroup(groupId);
-      setState((prev) => ({
-        ...prev,
-        studyGroups: res.studyGroups,
-        joinableDirectoryGroups: res.directoryGroups,
-      }));
-      pushToast('Left study group.');
+      try {
+        const res = await marginApi.leaveGroup(groupId);
+        setState((prev) => ({
+          ...prev,
+          studyGroups: res.studyGroups,
+          joinableDirectoryGroups: res.directoryGroups,
+        }));
+        pushToast('Left study group.');
+      } catch (err) {
+        pushToast(err instanceof Error ? err.message : 'Unable to leave study group.');
+      }
     },
     [pushToast]
   );
@@ -1408,7 +1673,7 @@ export const MarginProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         };
       });
 
-      if (getAuthToken()) {
+      if (authStatusRef.current === 'authenticated') {
         try {
           const res = await marginApi.updateGroupPrivacy(groupId, patch);
           setState((prev) => ({
@@ -1418,10 +1683,11 @@ export const MarginProvider: React.FC<{ children: React.ReactNode }> = ({ childr
           }));
         } catch (err) {
           pushToast(err instanceof Error ? err.message : 'Failed to update privacy.');
+          void refreshStudyGroups();
         }
       }
     },
-    [pushToast]
+    [pushToast, refreshStudyGroups]
   );
 
   // Resource Discovery
@@ -1637,6 +1903,10 @@ export const MarginProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   );
 
   const value: MarginContextValue = {
+    authStatus,
+    authError,
+    retryAuthSession: bootstrapAuthSession,
+    clearAuthErrorToSignIn,
     state,
     activeNav,
     setActiveNav,

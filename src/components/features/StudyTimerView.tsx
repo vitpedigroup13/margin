@@ -29,6 +29,8 @@ import {
   FieldLabel,
   inputBaseClass,
   Modal,
+  PageHeader,
+  StatStrip,
 } from '../ui/Primitives';
 import { AmbientSoundBar } from './AmbientSoundBar';
 
@@ -190,41 +192,44 @@ export const StudyTimerView: React.FC = () => {
           : 'Session completed & saved'
         : 'Ready';
 
+  const dialRadius = 116;
+  const dialCircumference = 2 * Math.PI * dialRadius;
+  const dialTicks = useMemo(() => Array.from({ length: 60 }, (_, i) => i), []);
+
   return (
     <div className="space-y-8">
-      <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4 pb-5 border-b border-[var(--border-hairline)]">
-        <h1 className="font-serif-editorial text-3xl text-[var(--text-primary)]">
-          Study Timer
-        </h1>
+      <PageHeader
+        title="Study Timer"
+        actions={
+          <div className="flex flex-wrap items-center gap-3">
+            <div className="flex items-center gap-2">
+              <label htmlFor="daily-goal-input" className="text-xs text-[var(--text-secondary)]">
+                Daily Goal (min)
+              </label>
+              <input
+                id="daily-goal-input"
+                type="number"
+                min={15}
+                max={720}
+                step={15}
+                value={goalInputMinutes}
+                onChange={(e) => setGoalInputMinutes(Number(e.target.value))}
+                onBlur={() => {
+                  if (goalInputMinutes >= 15 && goalInputMinutes <= 720) {
+                    updatePreferences({ dailyStudyGoalMinutes: goalInputMinutes });
+                  }
+                }}
+                className="w-20 min-h-[36px] rounded-md border border-[var(--border-strong)] bg-[var(--bg-surface)] px-2.5 py-1.5 font-mono-tabular text-xs text-[var(--text-primary)]"
+              />
+            </div>
 
-        <div className="flex flex-wrap items-center gap-3">
-          <div className="flex items-center gap-2">
-            <label htmlFor="daily-goal-input" className="text-xs text-[var(--text-secondary)]">
-              Daily Goal (min)
-            </label>
-            <input
-              id="daily-goal-input"
-              type="number"
-              min={15}
-              max={720}
-              step={15}
-              value={goalInputMinutes}
-              onChange={(e) => setGoalInputMinutes(Number(e.target.value))}
-              onBlur={() => {
-                if (goalInputMinutes >= 15 && goalInputMinutes <= 720) {
-                  updatePreferences({ dailyStudyGoalMinutes: goalInputMinutes });
-                }
-              }}
-              className="w-20 rounded-md border border-[var(--border-strong)] bg-[var(--bg-surface)] px-2.5 py-1.5 font-mono-tabular text-xs text-[var(--text-primary)]"
-            />
+            <Button type="button" variant="secondary" size="sm" onClick={openZenMode}>
+              <Maximize2 className="w-3.5 h-3.5" />
+              <span>Zen Mode</span>
+            </Button>
           </div>
-
-          <Button type="button" variant="secondary" size="sm" onClick={openZenMode}>
-            <Maximize2 className="w-3.5 h-3.5" />
-            <span>Zen Mode</span>
-          </Button>
-        </div>
-      </div>
+        }
+      />
 
       {/* Primary Focus Instrument */}
       <section className="rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-6 sm:p-8 lg:p-10">
@@ -263,52 +268,97 @@ export const StudyTimerView: React.FC = () => {
           )}
         </div>
 
-        {/* Center Numerical Readout */}
+        {/* Center Precision Chronometer Dial */}
         <div className="mt-8 mb-8 flex flex-col items-center text-center">
-          <div className="flex items-center gap-2 text-xs font-medium text-[var(--text-secondary)]">
-            {activeColor && <span className={`w-2 h-2 rounded-full ${activeColor.dotClass}`} />}
-            <span>{statusText}</span>
-            {timer.mode === 'pomodoro' && (
-              <>
-                <span aria-hidden="true">·</span>
-                <span className="font-mono-tabular text-[var(--text-muted)]">
-                  Cycle {timer.pomodoroCycleCount + 1}
-                </span>
-              </>
-            )}
-          </div>
+          <div className="relative w-64 h-64 sm:w-[19rem] sm:h-[19rem] flex items-center justify-center">
+            <svg
+              viewBox="0 0 280 280"
+              className="absolute inset-0 w-full h-full"
+              aria-hidden="true"
+            >
+              {/* 60 subtle minute graduation ticks */}
+              {dialTicks.map((tick) => {
+                const isMajor = tick % 5 === 0;
+                return (
+                  <line
+                    key={tick}
+                    x1="140"
+                    y1={isMajor ? 6 : 10}
+                    x2="140"
+                    y2={isMajor ? 16 : 15}
+                    stroke={isMajor ? 'var(--border-strong)' : 'var(--border-hairline)'}
+                    strokeWidth={isMajor ? 1.5 : 1}
+                    transform={`rotate(${tick * 6} 140 140)`}
+                  />
+                );
+              })}
 
-          <div
-            aria-live="off"
-            className="mt-4 font-mono-tabular text-6xl sm:text-7xl lg:text-8xl tracking-tight text-[var(--text-primary)] select-none"
-          >
-            {formatDurationSeconds(primaryDisplaySeconds)}
-          </div>
+              {/* Outer hairline bezel */}
+              <circle
+                cx="140"
+                cy="140"
+                r={dialRadius}
+                fill="none"
+                stroke="var(--bg-stone)"
+                strokeWidth="3"
+              />
 
-          {timer.mode === 'stopwatch' && (isRunning || isPaused) && (
-            <p className="mt-2 font-mono-tabular text-xs text-[var(--text-muted)]">
-              Counting up · started {timer.startedAtMs ? formatClockTime(new Date(timer.startedAtMs).toISOString()) : ''}
-            </p>
-          )}
+              {/* Subtle inner instrument ring */}
+              <circle
+                cx="140"
+                cy="140"
+                r="102"
+                fill="none"
+                stroke="var(--border-hairline)"
+                strokeWidth="1"
+              />
 
-          {timer.mode !== 'stopwatch' && (
-            <div className="mt-6 w-full max-w-md">
-              <div className="h-1.5 w-full rounded-full bg-[var(--bg-stone)] overflow-hidden">
-                <div
-                  className={`h-full rounded-full transition-[width] duration-200 ${
+              {/* Progress arc */}
+              {timer.mode !== 'stopwatch' && (
+                <circle
+                  cx="140"
+                  cy="140"
+                  r={dialRadius}
+                  fill="none"
+                  stroke={
                     timer.phase === 'break'
-                      ? 'bg-[#D5A18E] dark:bg-[#C48E7A]'
-                      : 'bg-[#8B9B83] dark:bg-[#849E92]'
-                  }`}
-                  style={{ width: `${Math.round(progressRatio * 100)}%` }}
+                      ? 'var(--accent-clay)'
+                      : 'var(--accent-sage)'
+                  }
+                  strokeWidth="3.5"
+                  strokeLinecap="round"
+                  strokeDasharray={dialCircumference}
+                  strokeDashoffset={dialCircumference * (1 - progressRatio)}
+                  transform="rotate(-90 140 140)"
+                  className="transition-[stroke-dashoffset] duration-250 ease-linear"
                 />
+              )}
+            </svg>
+
+            <div className="relative z-10 flex flex-col items-center px-6">
+              <div className="flex items-center gap-1.5 text-xs text-[var(--text-secondary)]">
+                {activeColor && <span className={`w-1.5 h-1.5 rounded-full ${activeColor.dotClass}`} />}
+                <span>{statusText}</span>
               </div>
-              <div className="mt-2 flex items-center justify-between font-mono-tabular text-[11px] text-[var(--text-muted)]">
-                <span>Elapsed {formatDurationSeconds(Math.floor(timerElapsedMs / 1000))}</span>
-                <span>Target {formatDurationSeconds(Math.round(timer.targetDurationMs / 1000))}</span>
+
+              <div
+                aria-live="off"
+                className="mt-2 font-mono-tabular text-4xl sm:text-[3.1rem] tracking-[-0.03em] text-[var(--text-primary)] select-none leading-none"
+              >
+                {formatDurationSeconds(primaryDisplaySeconds)}
+              </div>
+
+              <div className="mt-2.5 font-mono-tabular text-[11px] text-[var(--text-muted)]">
+                {timer.mode === 'stopwatch'
+                  ? isRunning || isPaused
+                    ? `Started ${timer.startedAtMs ? formatClockTime(new Date(timer.startedAtMs).toISOString()) : ''}`
+                    : 'Count-up mode'
+                  : timer.mode === 'pomodoro'
+                    ? `Cycle ${timer.pomodoroCycleCount + 1} · ${Math.round(progressRatio * 100)}%`
+                    : `${formatDurationSeconds(Math.floor(timerElapsedMs / 1000))} / ${formatDurationSeconds(Math.round(timer.targetDurationMs / 1000))}`}
               </div>
             </div>
-          )}
+          </div>
 
           {/* Custom / Countdown Interval Picker when Idle */}
           {isIdle && timer.mode === 'countdown' && (
@@ -367,9 +417,9 @@ export const StudyTimerView: React.FC = () => {
             </div>
           )}
 
-          {/* Completed Session State Banner */}
+          {/* Completed Session Notice (Flattened hairline band) */}
           {isCompleted && (
-            <div className="mt-6 w-full max-w-md rounded-md border border-[var(--accent-sage)]/50 bg-[var(--accent-sage-soft)] px-4 py-3 text-left flex items-start gap-3">
+            <div className="mt-6 w-full max-w-md border-y border-[var(--accent-sage)]/45 py-3 text-left flex items-start gap-3">
               <CheckCircle2 className="w-4 h-4 text-[var(--accent-sage-deep)] shrink-0 mt-0.5" />
               <div className="text-xs">
                 <p className="font-medium text-[var(--text-primary)]">
@@ -522,38 +572,25 @@ export const StudyTimerView: React.FC = () => {
         </div>
       </section>
 
-      {/* Statistics Grid */}
-      <section className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-4 gap-4">
-        <div className="rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-4">
-          <p className="text-xs text-[var(--text-muted)]">Today ({stats.goalPct}% of goal)</p>
-          <p className="mt-1 font-mono-tabular text-2xl font-medium text-[var(--text-primary)]">
-            {formatDurationMinutes(stats.dailyMins)}
-          </p>
-        </div>
-        <div className="rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-4">
-          <p className="text-xs text-[var(--text-muted)]">This Week</p>
-          <p className="mt-1 font-mono-tabular text-2xl font-medium text-[var(--text-primary)]">
-            {formatDurationMinutes(stats.weeklyMins)}
-          </p>
-        </div>
-        <div className="rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-4">
-          <p className="text-xs text-[var(--text-muted)]">This Month</p>
-          <p className="mt-1 font-mono-tabular text-2xl font-medium text-[var(--text-primary)]">
-            {formatDurationMinutes(stats.monthlyMins)}
-          </p>
-        </div>
-        <div className="rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-4">
-          <p className="text-xs text-[var(--text-muted)]">Total Recorded</p>
-          <p className="mt-1 font-mono-tabular text-2xl font-medium text-[var(--text-primary)]">
-            {formatDurationMinutes(stats.totalMins)}
-          </p>
-        </div>
-      </section>
+      {/* Statistics Hairline Strip */}
+      <StatStrip
+        columns={4}
+        items={[
+          {
+            label: `Today (${stats.goalPct}% of goal)`,
+            value: formatDurationMinutes(stats.dailyMins),
+            tone: stats.goalPct >= 100 ? 'accent' : 'default',
+          },
+          { label: 'This Week', value: formatDurationMinutes(stats.weeklyMins) },
+          { label: 'This Month', value: formatDurationMinutes(stats.monthlyMins) },
+          { label: 'Total Recorded', value: formatDurationMinutes(stats.totalMins) },
+        ]}
+      />
 
       {/* Breakdown & Session History */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        <section className="lg:col-span-4 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-6 space-y-5">
-          <h2 className="text-lg font-semibold tracking-tight text-[var(--text-primary)]">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+        <section className="lg:col-span-4 space-y-5">
+          <h2 className="font-serif-editorial text-xl tracking-tight text-[var(--text-primary)] pb-3 border-b border-[var(--border-strong)]/60">
             Timer Metrics &amp; Subject Split
           </h2>
 
@@ -612,9 +649,9 @@ export const StudyTimerView: React.FC = () => {
           </div>
         </section>
 
-        <section className="lg:col-span-8 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-6">
+        <section className="lg:col-span-8 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-5 sm:p-6">
           <div className="flex items-center justify-between gap-4 pb-4 border-b border-[var(--border-hairline)]">
-            <h2 className="text-lg font-semibold tracking-tight text-[var(--text-primary)]">
+            <h2 className="font-serif-editorial text-xl tracking-tight text-[var(--text-primary)]">
               Session History
             </h2>
             <Button
@@ -674,22 +711,24 @@ export const StudyTimerView: React.FC = () => {
                       <span className="font-mono-tabular text-sm font-medium text-[var(--text-primary)]">
                         {formatDurationSeconds(session.durationSeconds)}
                       </span>
-                      <button
-                        type="button"
-                        onClick={() => setEditingSession(session)}
-                        aria-label="Edit session record"
-                        className="p-1.5 rounded text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] cursor-pointer"
-                      >
-                        <Edit3 className="w-3.5 h-3.5" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setConfirmDeleteSession(session)}
-                        aria-label="Delete session record"
-                        className="p-1.5 rounded text-[var(--text-muted)] hover:text-[#9F624D] dark:hover:text-[#D9A796] hover:bg-[var(--bg-hover)] cursor-pointer"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
+                      <div className="flex items-center gap-1 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => setEditingSession(session)}
+                          aria-label="Edit session record"
+                          className="min-w-[36px] min-h-[36px] inline-flex items-center justify-center rounded-md text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] cursor-pointer"
+                        >
+                          <Edit3 className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setConfirmDeleteSession(session)}
+                          aria-label="Delete session record"
+                          className="min-w-[36px] min-h-[36px] inline-flex items-center justify-center rounded-md text-[var(--text-muted)] hover:text-[var(--status-danger)] hover:bg-[var(--bg-hover)] cursor-pointer"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
                     </div>
                   </div>
                 );

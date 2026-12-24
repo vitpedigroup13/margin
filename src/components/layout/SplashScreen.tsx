@@ -169,30 +169,39 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({ onComplete }) => {
     <div
       role="dialog"
       aria-label="Welcome to MARGIN"
-      className={`fixed inset-0 z-50 flex flex-col items-center justify-center px-6 bg-[var(--bg-canvas)] text-[var(--text-primary)] transition-opacity duration-[450ms] ease-out ${
+      className={`paper-grain fixed inset-0 z-50 flex flex-col items-center justify-center px-6 bg-[var(--bg-canvas)] text-[var(--text-primary)] transition-opacity duration-[450ms] ease-out ${
         fadingOut ? 'opacity-0 pointer-events-none' : 'opacity-100'
       }`}
     >
-      <div className="w-full max-w-xl flex flex-col items-center text-center">
+      <div className="relative z-10 w-full max-w-xl flex flex-col items-center text-center">
         {/* Centered Wordmark */}
-        <h1 className="font-serif-editorial text-5xl sm:text-6xl tracking-tight text-[var(--text-primary)]">
+        <h1 className="animate-stagger-in font-serif-editorial text-5xl sm:text-6xl tracking-tight text-[var(--text-primary)]">
           MARGIN
         </h1>
 
-        <div className="my-7 w-14 h-px bg-[var(--border-strong)]" />
+        <div
+          className="animate-stagger-in my-7 w-14 h-px bg-[var(--border-strong)]"
+          style={{ animationDelay: '70ms' }}
+        />
 
         {/* Motivational Quote */}
-        <blockquote className="space-y-3 max-w-lg">
+        <blockquote
+          className="animate-stagger-in space-y-3 max-w-lg"
+          style={{ animationDelay: '130ms' }}
+        >
           <p className="font-serif-editorial text-lg sm:text-xl leading-relaxed text-[var(--text-primary)]">
             &ldquo;{quote.text}&rdquo;
           </p>
-          <footer className="text-xs sm:text-sm tracking-wide text-[var(--text-secondary)]">
+          <footer className="text-xs sm:text-sm text-[var(--text-secondary)]">
             &mdash; {quote.author}
           </footer>
         </blockquote>
 
         {/* Subtle 3.5s Progress Hairline */}
-        <div className="mt-10 w-36 h-[2px] rounded-full bg-[var(--border-hairline)] overflow-hidden">
+        <div
+          className="animate-stagger-in mt-10 w-36 h-[2px] rounded-full bg-[var(--border-hairline)] overflow-hidden"
+          style={{ animationDelay: '190ms' }}
+        >
           <div
             className={`h-full bg-[var(--accent-sage)] transition-[width] duration-[3500ms] ease-linear ${
               progressStarted ? 'w-full' : 'w-0'
@@ -203,7 +212,7 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({ onComplete }) => {
         <button
           type="button"
           onClick={handleSkip}
-          className="mt-5 text-[11px] uppercase tracking-[0.14em] text-[var(--text-muted)] hover:text-[var(--text-primary)] transition-colors cursor-pointer"
+          className="mt-4 min-h-[36px] px-3 text-xs text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:underline underline-offset-4 transition-colors cursor-pointer"
         >
           Skip
         </button>

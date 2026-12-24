@@ -10,6 +10,8 @@ import {
   Medal,
   Menu,
   Moon,
+  PanelLeftClose,
+  PanelLeftOpen,
   Play,
   Plus,
   Search,
@@ -31,6 +33,7 @@ import {
   SUBJECT_COLOR_MAP,
 } from '../../utils/marginUtils';
 import { CommandPaletteModal } from '../modals/CommandPaletteModal';
+import { ThemeToggleSwitch } from '../ui/Primitives';
 
 interface NavItemConfig {
   id: NavSection;
@@ -80,7 +83,42 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
 
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [commandPaletteOpen, setCommandPaletteOpen] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(() => {
+    try {
+      return window.localStorage.getItem('margin_sidebar_collapsed') === '1';
+    } catch {
+      return false;
+    }
+  });
+  const [scrollProgress, setScrollProgress] = useState(0);
   const [now, setNow] = useState(() => new Date());
+
+  const toggleSidebar = () => {
+    setSidebarCollapsed((prev) => {
+      const next = !prev;
+      try {
+        window.localStorage.setItem('margin_sidebar_collapsed', next ? '1' : '0');
+      } catch {
+        // Ignore storage errors
+      }
+      return next;
+    });
+  };
+
+  useEffect(() => {
+    const onScroll = () => {
+      const doc = document.documentElement;
+      const max = doc.scrollHeight - window.innerHeight;
+      setScrollProgress(max > 8 ? Math.min(1, Math.max(0, window.scrollY / max)) : 0);
+    };
+    window.addEventListener('scroll', onScroll, { passive: true });
+    window.addEventListener('resize', onScroll, { passive: true });
+    onScroll();
+    return () => {
+      window.removeEventListener('scroll', onScroll);
+      window.removeEventListener('resize', onScroll);
+    };
+  }, []);
 
   const isMacPlatform =
     typeof navigator !== 'undefined' &&
@@ -116,8 +154,16 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
     setMobileMenuOpen(false);
   };
 
-  const toggleQuickTheme = () => {
-    setThemePreference(resolvedTheme === 'dark' ? 'light' : 'dark');
+  const toggleQuickThemeFromEvent = (e: React.MouseEvent<HTMLButtonElement>) => {
+    const rect = e.currentTarget.getBoundingClientRect();
+    setThemePreference(resolvedTheme === 'dark' ? 'light' : 'dark', {
+      x: rect.left + rect.width / 2,
+      y: rect.top + rect.height / 2,
+    });
+  };
+
+  const toggleQuickThemeFromOrigin = (origin: { x: number; y: number }) => {
+    setThemePreference(resolvedTheme === 'dark' ? 'light' : 'dark', origin);
   };
 
   const timerRunning = state.activeTimer.status === 'running';
@@ -126,25 +172,59 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
     state.activeTimer.mode === 'stopwatch' ? timerElapsedMs : timerRemainingMs;
 
   return (
-    <div className="min-h-screen bg-[var(--bg-canvas)] text-[var(--text-primary)] flex flex-col lg:flex-row">
-      {/* Desktop Left Sidebar */}
+    <div className="min-h-screen text-[var(--text-primary)] flex flex-col lg:flex-row">
+      {/* Subtle Top Scroll Progress Hairline */}
+      {scrollProgress > 0.01 && (
+        <div
+          aria-hidden="true"
+          className="fixed top-0 inset-x-0 h-[2px] z-[55] pointer-events-none"
+        >
+          <div
+            className="h-full bg-[var(--accent-sage)] origin-left transition-transform duration-75"
+            style={{ transform: `scaleX(${scrollProgress})` }}
+          />
+        </div>
+      )}
+
+      {/* Desktop Left Sidebar (Collapsible) */}
       <aside
         aria-label="Primary navigation"
-        className="hidden lg:flex lg:flex-col lg:w-60 lg:shrink-0 lg:sticky lg:top-0 lg:h-screen border-r border-[var(--border-hairline)] bg-[var(--bg-stone)]/65 dark:bg-[var(--bg-stone)]"
+        className={`hidden lg:flex lg:flex-col lg:shrink-0 lg:sticky lg:top-0 lg:h-screen border-r border-[var(--border-hairline)] bg-[var(--bg-stone)]/60 dark:bg-[var(--bg-stone)]/85 backdrop-blur-md transition-[width] duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] ${
+          sidebarCollapsed ? 'lg:w-[68px]' : 'lg:w-60'
+        }`}
       >
-        <div className="px-6 pt-7 pb-5 border-b border-[var(--border-hairline)]">
+        <div
+          className={`pt-7 pb-5 border-b border-[var(--border-hairline)] flex items-center ${
+            sidebarCollapsed ? 'px-3 justify-center' : 'px-6 justify-between'
+          }`}
+        >
+          {!sidebarCollapsed && (
+            <button
+              type="button"
+              onClick={() => handleNavigate('dashboard')}
+              className="text-left focus-visible:outline-none cursor-pointer"
+            >
+              <span className="font-serif-editorial text-2xl tracking-tight text-[var(--text-primary)]">
+                MARGIN
+              </span>
+            </button>
+          )}
           <button
             type="button"
-            onClick={() => handleNavigate('dashboard')}
-            className="text-left focus-visible:outline-none cursor-pointer"
+            onClick={toggleSidebar}
+            aria-label={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+            title={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+            className="btn-tactile p-1.5 rounded-md text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] cursor-pointer shrink-0"
           >
-            <span className="font-serif-editorial text-2xl tracking-tight text-[var(--text-primary)]">
-              MARGIN
-            </span>
+            {sidebarCollapsed ? (
+              <PanelLeftOpen className="w-4 h-4" />
+            ) : (
+              <PanelLeftClose className="w-4 h-4" />
+            )}
           </button>
         </div>
 
-        <nav className="flex-1 overflow-y-auto px-3 py-4 space-y-0.5">
+        <nav className="flex-1 overflow-y-auto px-2.5 py-4 space-y-0.5">
           {PRIMARY_NAV.map((item) => {
             const Icon = item.icon;
             const isActive = activeNav === item.id;
@@ -153,21 +233,25 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
                 key={item.id}
                 type="button"
                 onClick={() => handleNavigate(item.id)}
-                className={`w-full flex items-center justify-between gap-3 px-3 py-2.5 rounded-md text-sm transition-colors duration-150 cursor-pointer ${
+                title={sidebarCollapsed ? item.label : undefined}
+                aria-label={sidebarCollapsed ? item.label : undefined}
+                className={`btn-tactile group w-full flex items-center ${
+                  sidebarCollapsed ? 'justify-center px-2' : 'justify-between px-3'
+                } gap-3 py-2.5 rounded-md text-sm cursor-pointer ${
                   isActive
-                    ? 'bg-[var(--bg-surface)] text-[var(--text-primary)] font-medium border border-[var(--border-hairline)]'
-                    : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)]/70 border border-transparent'
+                    ? 'bg-[var(--bg-surface)] text-[var(--text-primary)] font-medium border border-[var(--border-hairline)] surface-elevated'
+                    : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)]/75 border border-transparent'
                 }`}
               >
                 <span className="flex items-center gap-3 min-w-0">
                   <Icon
-                    className={`w-4 h-4 shrink-0 ${
+                    className={`w-4 h-4 shrink-0 transition-transform duration-150 group-hover:scale-105 ${
                       isActive ? 'text-[var(--accent-sage-deep)]' : 'text-[var(--text-muted)]'
                     }`}
                   />
-                  <span className="truncate">{item.label}</span>
+                  {!sidebarCollapsed && <span className="truncate">{item.label}</span>}
                 </span>
-                {item.id === 'timer' && (timerRunning || timerPaused) && (
+                {!sidebarCollapsed && item.id === 'timer' && (timerRunning || timerPaused) && (
                   <span className="font-mono-tabular text-[11px] text-[var(--accent-sage-deep)] shrink-0">
                     {formatDurationSeconds(Math.floor(timerDisplayMs / 1000))}
                   </span>
@@ -177,28 +261,44 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
           })}
         </nav>
 
-        <div className="p-3 border-t border-[var(--border-hairline)] space-y-1">
-          <button
-            type="button"
-            onClick={toggleQuickTheme}
-            className="w-full flex items-center justify-between gap-2 px-3 py-2 rounded-md text-xs text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] transition-colors cursor-pointer"
-          >
-            <span className="flex items-center gap-2.5">
+        <div className="p-2.5 border-t border-[var(--border-hairline)] space-y-1">
+          {sidebarCollapsed ? (
+            <button
+              type="button"
+              onClick={toggleQuickThemeFromEvent}
+              title={resolvedTheme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
+              aria-label={resolvedTheme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
+              className="btn-tactile w-full flex items-center justify-center min-h-[36px] px-2 py-2 rounded-md text-xs text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] cursor-pointer"
+            >
               {resolvedTheme === 'dark' ? (
-                <Sun className="w-3.5 h-3.5" />
+                <Sun className="w-4 h-4 shrink-0" />
               ) : (
-                <Moon className="w-3.5 h-3.5" />
+                <Moon className="w-4 h-4 shrink-0" />
               )}
-              <span>{resolvedTheme === 'dark' ? 'Light' : 'Dark'}</span>
-            </span>
-          </button>
+            </button>
+          ) : (
+            <div className="flex items-center justify-between gap-2 px-3 py-2">
+              <span className="text-xs text-[var(--text-secondary)]">
+                {resolvedTheme === 'dark' ? 'Dark mode' : 'Light mode'}
+              </span>
+              <ThemeToggleSwitch
+                size="sm"
+                isDark={resolvedTheme === 'dark'}
+                onToggle={toggleQuickThemeFromOrigin}
+              />
+            </div>
+          )}
 
           <button
             type="button"
             onClick={() => handleNavigate('settings')}
-            className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-md text-left transition-colors cursor-pointer ${
+            title={sidebarCollapsed ? `${state.profile.name} — Settings` : undefined}
+            aria-label="Account and settings"
+            className={`btn-tactile w-full flex items-center ${
+              sidebarCollapsed ? 'justify-center px-1.5' : 'px-3'
+            } gap-3 py-2.5 rounded-md text-left cursor-pointer ${
               activeNav === 'settings'
-                ? 'bg-[var(--bg-surface)] border border-[var(--border-hairline)]'
+                ? 'bg-[var(--bg-surface)] border border-[var(--border-hairline)] surface-elevated'
                 : 'hover:bg-[var(--bg-hover)]/80 border border-transparent'
             }`}
           >
@@ -210,21 +310,25 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
                 .slice(0, 2)
                 .toUpperCase()}
             </div>
-            <div className="min-w-0 flex-1">
-              <p className="text-sm font-medium text-[var(--text-primary)] truncate">
-                {state.profile.name}
-              </p>
-              <p className="text-xs text-[var(--text-muted)] truncate">
-                {state.profile.semester}
-              </p>
-            </div>
-            <Settings className="w-3.5 h-3.5 text-[var(--text-muted)] shrink-0" />
+            {!sidebarCollapsed && (
+              <>
+                <div className="min-w-0 flex-1">
+                  <p className="text-sm font-medium text-[var(--text-primary)] truncate">
+                    {state.profile.name}
+                  </p>
+                  <p className="text-xs text-[var(--text-muted)] truncate">
+                    {state.profile.semester}
+                  </p>
+                </div>
+                <Settings className="w-3.5 h-3.5 text-[var(--text-muted)] shrink-0" />
+              </>
+            )}
           </button>
         </div>
       </aside>
 
-      {/* Mobile Top Header (compact, <10% viewport height) */}
-      <header className="lg:hidden sticky top-0 z-30 flex items-center justify-between px-4 h-14 border-b border-[var(--border-hairline)] bg-[var(--bg-canvas)]/95 backdrop-blur-sm">
+      {/* Mobile Top Header (frosted glass, <10% viewport height) */}
+      <header className="lg:hidden sticky top-0 z-30 flex items-center justify-between px-4 h-14 border-b border-[var(--border-hairline)] surface-glass-bar">
         <button
           type="button"
           onClick={() => handleNavigate('dashboard')}
@@ -233,12 +337,12 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
           MARGIN
         </button>
 
-        <div className="flex items-center gap-2 shrink-0">
+        <div className="flex items-center gap-0.5 shrink-0">
           {(timerRunning || timerPaused) && activeNav !== 'timer' && (
             <button
               type="button"
               onClick={() => handleNavigate('timer')}
-              className="px-2.5 py-1.5 rounded-md border border-[var(--border-strong)] bg-[var(--bg-surface)] font-mono-tabular text-xs text-[var(--accent-sage-deep)] cursor-pointer"
+              className="mr-1 min-h-[36px] px-2.5 py-1.5 rounded-md border border-[var(--border-strong)] bg-[var(--bg-surface)] font-mono-tabular text-xs text-[var(--accent-sage-deep)] cursor-pointer"
             >
               {formatDurationSeconds(Math.floor(timerDisplayMs / 1000))}
             </button>
@@ -248,7 +352,7 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
               type="button"
               onClick={toggleMute}
               aria-label={muted ? `Unmute ${activeSoundLabel}` : `Mute ${activeSoundLabel}`}
-              className="p-2 rounded-md text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] cursor-pointer"
+              className="min-w-[40px] min-h-[40px] inline-flex items-center justify-center rounded-md text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] cursor-pointer"
             >
               {muted ? (
                 <VolumeX className="w-4 h-4" />
@@ -261,15 +365,15 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
             type="button"
             onClick={() => setCommandPaletteOpen(true)}
             aria-label="Open quick search"
-            className="p-2 rounded-md text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] cursor-pointer"
+            className="min-w-[40px] min-h-[40px] inline-flex items-center justify-center rounded-md text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] cursor-pointer"
           >
             <Search className="w-4 h-4" />
           </button>
           <button
             type="button"
-            onClick={toggleQuickTheme}
-            aria-label="Toggle color theme"
-            className="p-2 rounded-md text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] cursor-pointer"
+            onClick={toggleQuickThemeFromEvent}
+            aria-label={resolvedTheme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
+            className="min-w-[40px] min-h-[40px] inline-flex items-center justify-center rounded-md text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] cursor-pointer"
           >
             {resolvedTheme === 'dark' ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
           </button>
@@ -277,7 +381,7 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
             type="button"
             onClick={() => setMobileMenuOpen((v) => !v)}
             aria-label={mobileMenuOpen ? 'Close navigation menu' : 'Open navigation menu'}
-            className="p-2 rounded-md text-[var(--text-primary)] hover:bg-[var(--bg-hover)] cursor-pointer"
+            className="min-w-[40px] min-h-[40px] inline-flex items-center justify-center rounded-md text-[var(--text-primary)] hover:bg-[var(--bg-hover)] cursor-pointer"
           >
             {mobileMenuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
           </button>
@@ -326,13 +430,13 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
       {/* Main Content Area */}
       <div className="flex-1 min-w-0 flex flex-col">
         {/* Desktop Contextual Header Bar */}
-        <header className="hidden lg:flex items-center justify-between gap-4 px-8 h-16 border-b border-[var(--border-hairline)] bg-[var(--bg-canvas)]">
+        <header className="hidden lg:flex sticky top-0 z-20 items-center justify-between gap-4 px-8 h-16 border-b border-[var(--border-hairline)] surface-glass-bar">
           <div className="flex items-center gap-3 flex-1 min-w-0">
             <button
               type="button"
               onClick={() => setCommandPaletteOpen(true)}
               aria-label={`Search subjects, tasks, exams, or commands (${shortcutLabel})`}
-              className="w-full max-w-[260px] xl:max-w-[300px] shrink-0 h-9 px-3 rounded-md border border-[var(--border-hairline)] hover:border-[var(--border-strong)] bg-[var(--bg-surface)] hover:bg-[var(--bg-hover)]/45 flex items-center justify-between gap-3 text-left transition-colors cursor-pointer group"
+              className="w-full max-w-[210px] xl:max-w-[280px] shrink-0 h-9 px-3 rounded-md border border-[var(--border-hairline)] hover:border-[var(--border-strong)] bg-[var(--bg-surface)] hover:bg-[var(--bg-hover)]/45 flex items-center justify-between gap-2 text-left transition-colors cursor-pointer group"
             >
               <span className="flex items-center gap-2 min-w-0">
                 <Search className="w-3.5 h-3.5 text-[var(--text-muted)] group-hover:text-[var(--text-secondary)] shrink-0 transition-colors" />
@@ -356,7 +460,7 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
                   <span
                     className={`text-[11px] font-medium whitespace-nowrap shrink-0 ${
                       upNext.isUrgent
-                        ? 'text-[#9F624D] dark:text-[#D9A796]'
+                        ? 'text-[var(--status-danger)]'
                         : 'text-[var(--accent-sage-deep)]'
                     }`}
                   >
@@ -367,7 +471,7 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
                       className={`w-1.5 h-1.5 rounded-full shrink-0 ${SUBJECT_COLOR_MAP[upNext.subjectColor].dotClass}`}
                     />
                   )}
-                  <span className="text-xs font-medium text-[var(--text-primary)] truncate max-w-[130px] xl:max-w-[200px]">
+                  <span className="text-xs font-medium text-[var(--text-primary)] truncate max-w-[110px] xl:max-w-[190px]">
                     {upNext.title}
                   </span>
                   <span className="font-mono-tabular text-[11px] text-[var(--text-muted)] whitespace-nowrap shrink-0">
@@ -393,15 +497,18 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
               <button
                 type="button"
                 onClick={toggleMute}
+                title={muted ? `Unmute ${activeSoundLabel}` : `Mute ${activeSoundLabel}`}
                 aria-label={muted ? `Unmute ${activeSoundLabel}` : `Mute ${activeSoundLabel}`}
-                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md border border-[var(--border-hairline)] bg-[var(--bg-surface)] text-xs text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                className="inline-flex items-center gap-1.5 h-9 px-2.5 rounded-md border border-[var(--border-hairline)] bg-[var(--bg-surface)] text-xs text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
               >
                 {muted ? (
                   <VolumeX className="w-3.5 h-3.5" />
                 ) : (
                   <Volume2 className="w-3.5 h-3.5 text-[var(--accent-sage-deep)]" />
                 )}
-                <span>{muted ? `${activeSoundLabel} muted` : activeSoundLabel}</span>
+                <span className="hidden xl:inline">
+                  {muted ? `${activeSoundLabel} muted` : activeSoundLabel}
+                </span>
               </button>
             )}
             {(timerRunning || timerPaused) && activeNav !== 'timer' && (
@@ -422,7 +529,7 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
             <button
               type="button"
               onClick={() => setQuickModal({ type: 'add-task' })}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-md text-xs font-medium bg-[#303A35] text-[#F5F3EE] hover:bg-[#3F4B45] dark:bg-[#849E92] dark:text-[#121513] dark:hover:bg-[#99B2A6] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              className="btn-tactile inline-flex items-center gap-1.5 h-9 px-3.5 rounded-md text-xs font-medium bg-[var(--action-primary)] text-[var(--action-primary-ink)] hover:bg-[var(--action-primary-hover)] whitespace-nowrap shrink-0 cursor-pointer"
             >
               <Plus className="w-3.5 h-3.5" />
               <span>New Task</span>
@@ -433,7 +540,7 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
         {/* Viewport Body */}
         <main className="flex-1 w-full max-w-[1200px] mx-auto px-4 sm:px-6 lg:px-8 py-6 lg:py-8 pb-24 lg:pb-12">
           {upNext && (
-            <div className="lg:hidden mb-5 flex items-center h-9 rounded-md border border-[var(--border-hairline)] bg-[var(--bg-surface)] overflow-hidden">
+            <div className="lg:hidden mb-5 flex items-center h-10 rounded-md border border-[var(--border-hairline)] bg-[var(--bg-surface)] overflow-hidden">
               <button
                 type="button"
                 onClick={() => navigateToUpNext(upNext)}
@@ -443,7 +550,7 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
                   <span
                     className={`text-[11px] font-medium whitespace-nowrap shrink-0 ${
                       upNext.isUrgent
-                        ? 'text-[#9F624D] dark:text-[#D9A796]'
+                        ? 'text-[var(--status-danger)]'
                         : 'text-[var(--accent-sage-deep)]'
                     }`}
                   >
@@ -469,7 +576,7 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
                 type="button"
                 onClick={() => focusUpNextItem(upNext)}
                 aria-label={`Start study timer for ${upNext.title}`}
-                className="h-full px-3 border-l border-[var(--border-hairline)] text-[var(--text-muted)] hover:text-[var(--accent-sage-deep)] hover:bg-[var(--bg-hover)]/60 flex items-center justify-center shrink-0 transition-colors cursor-pointer"
+                className="h-full min-w-[40px] border-l border-[var(--border-hairline)] text-[var(--text-muted)] hover:text-[var(--accent-sage-deep)] hover:bg-[var(--bg-hover)]/60 flex items-center justify-center shrink-0 transition-colors cursor-pointer"
               >
                 <Play className="w-3 h-3" />
               </button>
@@ -482,7 +589,7 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
       {/* Mobile Bottom Navigation */}
       <nav
         aria-label="Mobile navigation"
-        className="lg:hidden fixed bottom-0 inset-x-0 z-30 grid grid-cols-5 h-15 border-t border-[var(--border-hairline)] bg-[var(--bg-surface)]/95 backdrop-blur-sm"
+        className="lg:hidden fixed bottom-0 inset-x-0 z-30 grid grid-cols-5 h-14 border-t border-[var(--border-hairline)] surface-glass-bar"
       >
         {MOBILE_BAR_ITEMS.map((item) => {
           const Icon = item.icon;
@@ -526,7 +633,7 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
           {toasts.map((toast) => (
             <div
               key={toast.id}
-              className="pointer-events-auto flex items-center justify-between gap-3 rounded-md border border-[var(--border-strong)] bg-[var(--bg-surface)] px-4 py-2.5 text-sm text-[var(--text-primary)] shadow-sm"
+              className="animate-toast-in surface-glass pointer-events-auto flex items-center justify-between gap-3 rounded-lg border border-[var(--border-strong)] px-4 py-3 text-sm text-[var(--text-primary)]"
             >
               <span className="text-xs sm:text-sm">{toast.message}</span>
               <div className="flex items-center gap-2 shrink-0">
@@ -546,7 +653,7 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
                   type="button"
                   onClick={() => dismissToast(toast.id)}
                   aria-label="Dismiss notification"
-                  className="p-1 text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
+                  className="min-w-[32px] min-h-[32px] inline-flex items-center justify-center rounded-md text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] cursor-pointer"
                 >
                   <X className="w-3.5 h-3.5" />
                 </button>

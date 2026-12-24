@@ -14,6 +14,7 @@ import type {
 import { DEMO_NO_PASSWORD_SENTINEL } from './auth.ts';
 import {
   isSupabaseConfigured,
+  sbCheckHealth,
   sbCreateSharedStudyGroup,
   sbCreateUserAccount,
   sbFindUserByEmail,
@@ -31,17 +32,40 @@ import {
 import {
   computeStudyTelemetry,
   createStarterWorkspaceForUser,
+  DuplicateEmailError,
   isDemoRow,
   mergeHydratedWorkspace,
   rowToUserProfile,
+  sanitizeIncomingWorkspace,
 } from './workspaceUtils.ts';
 import type { DbUserRow } from './workspaceUtils.ts';
 
 export type { DbUserRow };
-export { rowToUserProfile };
+export { DuplicateEmailError, rowToUserProfile };
 
 export function getDatabaseEngine(): 'supabase' | 'sqlite' {
   return isSupabaseConfigured() ? 'supabase' : 'sqlite';
+}
+
+export async function checkDatabaseHealth(): Promise<{
+  status: 'ok' | 'degraded';
+  database: 'supabase' | 'sqlite';
+  connected: boolean;
+}> {
+  if (isSupabaseConfigured()) {
+    const res = await sbCheckHealth();
+    return {
+      status: res.ok ? 'ok' : 'degraded',
+      database: 'supabase',
+      connected: res.ok,
+    };
+  }
+  try {
+    getSqliteDb().prepare('SELECT 1 AS ok').get();
+    return { status: 'ok', database: 'sqlite', connected: true };
+  } catch {
+    return { status: 'degraded', database: 'sqlite', connected: false };
+  }
 }
 
 const __filename = fileURLToPath(import.meta.url);
@@ -359,10 +383,11 @@ function getSqliteUserStudyGroupsSync(viewerUserId: string): {
     .prepare(`
       SELECT g.*
       FROM study_groups g
-      WHERE NOT EXISTS (
-        SELECT 1 FROM study_group_members m
-        WHERE m.group_id = g.id AND m.user_id = ?
-      )
+      WHERE g.created_by = 'student-demo-1'
+        AND NOT EXISTS (
+          SELECT 1 FROM study_group_members m
+          WHERE m.group_id = g.id AND m.user_id = ?
+        )
       ORDER BY g.created_at DESC
       LIMIT 10
     `)
@@ -433,6 +458,7 @@ export async function createUserAccount(input: {
   email: string;
   passwordHash: string;
   institution?: string;
+  program?: string;
   semester?: string;
 }): Promise<DbUserRow> {
   if (isSupabaseConfigured()) return sbCreateUserAccount(input);
@@ -441,17 +467,24 @@ export async function createUserAccount(input: {
   const id = `stu-${crypto.randomUUID()}`;
   const nowIso = new Date().toISOString();
   const normalizedEmail = input.email.trim().toLowerCase();
-  const name = input.name.trim();
-  const institution = (input.institution ?? '').trim() || 'University';
-  const program = 'Undergraduate Studies';
-  const semester = (input.semester ?? '').trim() || 'Semester 1';
+  const name = input.name.trim().slice(0, 120);
+  const institution = (input.institution ?? '').trim().slice(0, 160) || 'University';
+  const program = (input.program ?? '').trim().slice(0, 160) || 'Undergraduate Studies';
+  const semester = (input.semester ?? '').trim().slice(0, 80) || 'Semester 1';
 
-  sqlite
-    .prepare(`
-      INSERT INTO users (id, email, password_hash, name, institution, program, semester, is_demo, created_at, updated_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?, ?)
-    `)
-    .run(id, normalizedEmail, input.passwordHash, name, institution, program, semester, nowIso, nowIso);
+  try {
+    sqlite
+      .prepare(`
+        INSERT INTO users (id, email, password_hash, name, institution, program, semester, is_demo, created_at, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?, ?)
+      `)
+      .run(id, normalizedEmail, input.passwordHash, name, institution, program, semester, nowIso, nowIso);
+  } catch (err) {
+    if (err instanceof Error && /UNIQUE constraint failed/i.test(err.message)) {
+      throw new DuplicateEmailError();
+    }
+    throw err;
+  }
 
   const profile: UserProfile = {
     id,
@@ -463,12 +496,17 @@ export async function createUserAccount(input: {
     isDemoSignedIn: true,
   };
   const starter = createStarterWorkspaceForUser(profile);
-  sqlite
-    .prepare(`
-      INSERT INTO workspaces (user_id, state_json, updated_at)
-      VALUES (?, ?, ?)
-    `)
-    .run(id, JSON.stringify(starter), nowIso);
+  try {
+    sqlite
+      .prepare(`
+        INSERT INTO workspaces (user_id, state_json, updated_at)
+        VALUES (?, ?, ?)
+      `)
+      .run(id, JSON.stringify(starter), nowIso);
+  } catch (err) {
+    sqlite.prepare('DELETE FROM users WHERE id = ?').run(id);
+    throw err;
+  }
 
   return (await findUserById(id))!;
 }
@@ -491,14 +529,7 @@ export async function saveUserWorkspace(
   const sqlite = getSqliteDb();
   const nowIso = new Date().toISOString();
 
-  const safeName = (incomingState.profile?.name ?? user.name).trim().slice(0, 120) || user.name;
-  const safeInstitution =
-    (incomingState.profile?.institution ?? user.institution).trim().slice(0, 160) ||
-    user.institution;
-  const safeProgram =
-    (incomingState.profile?.program ?? user.program).trim().slice(0, 160) || user.program;
-  const safeSemester =
-    (incomingState.profile?.semester ?? user.semester).trim().slice(0, 80) || user.semester;
+  const { safeProfile, blob } = sanitizeIncomingWorkspace(user, incomingState);
 
   sqlite
     .prepare(`
@@ -506,22 +537,14 @@ export async function saveUserWorkspace(
       SET name = ?, institution = ?, program = ?, semester = ?, updated_at = ?
       WHERE id = ?
     `)
-    .run(safeName, safeInstitution, safeProgram, safeSemester, nowIso, user.id);
-
-  const sanitizedForBlob: WorkspaceState = {
-    ...incomingState,
-    profile: {
-      id: user.id,
-      email: user.email,
-      name: safeName,
-      institution: safeInstitution,
-      program: safeProgram,
-      semester: safeSemester,
-      isDemoSignedIn: true,
-    },
-    studyGroups: [],
-    joinableDirectoryGroups: [],
-  };
+    .run(
+      safeProfile.name,
+      safeProfile.institution,
+      safeProfile.program,
+      safeProfile.semester,
+      nowIso,
+      user.id
+    );
 
   sqlite
     .prepare(`
@@ -529,9 +552,9 @@ export async function saveUserWorkspace(
       VALUES (?, ?, ?)
       ON CONFLICT(user_id) DO UPDATE SET state_json = excluded.state_json, updated_at = excluded.updated_at
     `)
-    .run(user.id, JSON.stringify(sanitizedForBlob), nowIso);
+    .run(user.id, JSON.stringify(blob), nowIso);
 
-  const telemetry = computeStudyTelemetry(incomingState);
+  const telemetry = computeStudyTelemetry(blob);
   sqlite
     .prepare(`
       UPDATE study_group_members
@@ -544,7 +567,7 @@ export async function saveUserWorkspace(
       WHERE user_id = ?
     `)
     .run(
-      safeName,
+      safeProfile.name,
       telemetry.currentStatus,
       telemetry.currentSubjectLabel ?? null,
       telemetry.todayStudiedMinutes,
@@ -678,13 +701,18 @@ export async function joinSharedStudyGroupByCode(
   user: DbUserRow,
   rawCode: string,
   privacyDefaults: { shareStatus: boolean; shareDuration: boolean }
-): Promise<{ ok: boolean; message: string; group?: StudyGroup }> {
+): Promise<{
+  ok: boolean;
+  message: string;
+  reason?: 'bad_request' | 'not_found' | 'conflict';
+  group?: StudyGroup;
+}> {
   if (isSupabaseConfigured()) return sbJoinSharedStudyGroupByCode(user, rawCode, privacyDefaults);
 
   const sqlite = getSqliteDb();
   const code = rawCode.trim().toUpperCase();
-  if (!code) {
-    return { ok: false, message: 'Enter an invitation code.' };
+  if (!code || code.length > 32) {
+    return { ok: false, reason: 'bad_request', message: 'Enter a valid invitation code.' };
   }
 
   const groupRow = sqlite
@@ -692,14 +720,22 @@ export async function joinSharedStudyGroupByCode(
     .get(code) as unknown as SqliteStudyGroupRow | undefined;
 
   if (!groupRow) {
-    return { ok: false, message: 'No study group found with that invitation code.' };
+    return {
+      ok: false,
+      reason: 'not_found',
+      message: 'No study group found with that invitation code.',
+    };
   }
 
   const existingMember = sqlite
     .prepare('SELECT user_id FROM study_group_members WHERE group_id = ? AND user_id = ? LIMIT 1')
     .get(groupRow.id, user.id);
   if (existingMember) {
-    return { ok: false, message: `You are already a member of ${groupRow.name}.` };
+    return {
+      ok: false,
+      reason: 'conflict',
+      message: `You are already a member of ${groupRow.name}.`,
+    };
   }
 
   const nowIso = new Date().toISOString();
@@ -854,19 +890,28 @@ export async function removeSharedGroupMember(
   actingUser: DbUserRow,
   groupId: string,
   targetMemberId: string
-): Promise<{ ok: boolean; error?: string; group?: StudyGroup }> {
+): Promise<{
+  ok: boolean;
+  reason?: 'bad_request' | 'forbidden' | 'not_found';
+  error?: string;
+  group?: StudyGroup;
+}> {
   if (isSupabaseConfigured()) return sbRemoveSharedGroupMember(actingUser, groupId, targetMemberId);
 
   const sqlite = getSqliteDb();
   if (targetMemberId === actingUser.id) {
-    return { ok: false, error: 'Use Leave Circle to remove yourself from the group.' };
+    return {
+      ok: false,
+      reason: 'bad_request',
+      error: 'Use Leave Circle to remove yourself from the group.',
+    };
   }
 
   const actor = sqlite
     .prepare('SELECT role FROM study_group_members WHERE group_id = ? AND user_id = ? LIMIT 1')
     .get(groupId, actingUser.id) as { role: string } | undefined;
   if (!actor || actor.role !== 'admin') {
-    return { ok: false, error: 'Only group admins can remove members.' };
+    return { ok: false, reason: 'forbidden', error: 'Only group admins can remove members.' };
   }
 
   const target = sqlite
@@ -875,7 +920,7 @@ export async function removeSharedGroupMember(
     )
     .get(groupId, targetMemberId) as { display_name: string } | undefined;
   if (!target) {
-    return { ok: false, error: 'Member not found in this group.' };
+    return { ok: false, reason: 'not_found', error: 'Member not found in this group.' };
   }
 
   sqlite
